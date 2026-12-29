@@ -1,0 +1,20 @@
+# Visual Studio / CMake / MSVC
+.vs/
+out/
+build/
+CMakeUserPresets.json
+*.user
+*.suo
+*.sln
+*.vcxproj*
+
+# Skompilowane pliki i artefakty
+*.obj
+*.o
+*.exe
+*.pdb
+*.ilk
+*.lib
+*.dll
+*.a
+*.so
