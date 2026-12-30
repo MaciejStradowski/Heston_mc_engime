@@ -42,6 +42,7 @@ if(BUILD_TESTING)
     add_executable(heston_tests
         tests/test_smoke.cpp
         tests/test_types.cpp
+        tests/test_rng.cpp
     )
     target_link_libraries(heston_tests PRIVATE heston_core Catch2::Catch2WithMain)
 

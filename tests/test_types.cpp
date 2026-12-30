@@ -8,7 +8,9 @@
 using Catch::Matchers::WithinAbs;
 
 TEST_CASE("HestonParams: getters, Feller condition and CIR degrees of freedom", "[types]") {
-    // 1. Zachowany warunek Fellera: 2 * 2.0 * 0.04 = 0.16 >= 0.09 (delta = 32/9)
+
+    //zachowany warunek Fellera: 2 * 2.0 * 0.04 = 0.16 >= 0.09 (delta = 32/9)
+
     const heston::HestonParams mild({
         .kappa = 2.0,
         .v_hat = 0.04,
@@ -28,7 +30,8 @@ TEST_CASE("HestonParams: getters, Feller condition and CIR degrees of freedom", 
     REQUIRE(mild.cir_dof().has_value());
     REQUIRE_THAT(mild.cir_dof().value(), WithinAbs(32.0 / 9.0, 1e-12));
 
-    // 2. Dokładna granica Fellera: 2 * kappa * v_hat == gamma^2 (delta == 2)
+    //dokładna granica Fellera: 2 * kappa * v_hat == gamma^2 (delta == 2)
+
     const heston::HestonParams feller_boundary({
         .kappa = 0.5,
         .v_hat = 0.25,
@@ -41,7 +44,8 @@ TEST_CASE("HestonParams: getters, Feller condition and CIR degrees of freedom", 
     REQUIRE(feller_boundary.cir_dof().has_value());
     REQUIRE_THAT(feller_boundary.cir_dof().value(), WithinAbs(2.0, 1e-12));
 
-    // 3. Stress-test Andersena (2008): silne naruszenie warunku Fellera (delta = 0.08)
+    //silne naruszenie warunku Fellera (delta = 0.08)
+
     const heston::HestonParams andersen_stress({
         .kappa = 0.5,
         .v_hat = 0.04,
@@ -56,7 +60,9 @@ TEST_CASE("HestonParams: getters, Feller condition and CIR degrees of freedom", 
 }
 
 TEST_CASE("HestonParams: degenerate boundary regimes and immutability", "[types]") {
-    // Granica Blacka-Scholesa: gamma = 0 (brak stopni swobody CIR)
+
+    // gamma = 0 (brak stopni swobody CIR)
+
     const heston::HestonParams bs_limit({
         .kappa = 0.0,
         .v_hat = 0.04,
@@ -69,6 +75,7 @@ TEST_CASE("HestonParams: degenerate boundary regimes and immutability", "[types]
     REQUIRE_FALSE(bs_limit.cir_dof().has_value());
 
     // Brak powrotu do średniej (kappa = 0, gamma > 0 -> delta = 0)
+
     const heston::HestonParams zero_kappa({
         .kappa = 0.0,
         .v_hat = 0.04,
@@ -82,7 +89,8 @@ TEST_CASE("HestonParams: degenerate boundary regimes and immutability", "[types]
     REQUIRE(zero_kappa.cir_dof().has_value());
     REQUIRE_THAT(zero_kappa.cir_dof().value(), WithinAbs(0.0, 1e-12));
 
-    // Zerowa długoterminowa wariancja (v_hat = 0 -> delta = 0)
+    //Zerowa długoterminowa wariancja (v_hat = 0 -> delta = 0)
+
     const heston::HestonParams zero_vhat({
         .kappa = 1.5,
         .v_hat = 0.0,
@@ -95,7 +103,8 @@ TEST_CASE("HestonParams: degenerate boundary regimes and immutability", "[types]
     REQUIRE(zero_vhat.cir_dof().has_value());
     REQUIRE_THAT(zero_vhat.cir_dof().value(), WithinAbs(0.0, 1e-12));
 
-    // Sprawdzenie, że to_input() zwraca kopię i nie zmienia oryginału
+    //Sprawdzenie, że to_input() zwraca kopię i nie zmienia oryginału
+
     auto copy = zero_vhat.to_input();
     copy.v_hat = 0.09;
     REQUIRE_THAT(zero_vhat.v_hat(), WithinAbs(0.0, 1e-15));
@@ -148,7 +157,8 @@ TEST_CASE("MarketParams and OptionSpec: valid defaults and validation", "[types]
     const double nan = std::numeric_limits<double>::quiet_NaN();
     const double inf = std::numeric_limits<double>::infinity();
 
-    // Domyślne q = 0.0 oraz ujemne stopy procentowe są poprawne
+    //Domyślne q = 0.0 oraz ujemne stopy procentowe są poprawne
+
     const heston::MarketParams market_default({ .s0 = 100.0, .r = -0.01 });
     REQUIRE_THAT(market_default.s0(), WithinAbs(100.0, 1e-12));
     REQUIRE_THAT(market_default.r(), WithinAbs(-0.01, 1e-12));
@@ -159,7 +169,8 @@ TEST_CASE("MarketParams and OptionSpec: valid defaults and validation", "[types]
     REQUIRE_THROWS_AS(heston::MarketParams({ .s0 = 100.0, .r = nan }), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::MarketParams({ .s0 = 100.0, .r = 0.05, .q = inf }), std::invalid_argument);
 
-    // Domyślny typ opcji: Call
+    //Domyślny typ opcji: Call
+
     const heston::OptionSpec call_default({ .strike = 100.0, .maturity = 1.5 });
     REQUIRE(call_default.type() == heston::OptionType::Call);
     REQUIRE_THAT(call_default.strike(), WithinAbs(100.0, 1e-12));
