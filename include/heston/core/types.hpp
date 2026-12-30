@@ -1,0 +1,185 @@
+#pragma once
+
+#include <cmath>
+#include <cstddef>
+#include <stdexcept>
+#include <optional>
+
+namespace heston {
+
+	enum class OptionType {
+		Call,
+		Put
+	};
+
+	//Definiowanie parametrów do modelu notacja z Osterlee str.231
+	struct HestonParamsInput {
+		double kappa{}; //speed of mean reversion >= 0
+		double v_hat{}; //long-term mean of the variance process >= 0
+		double gamma{}; //volatility of the volatility >= 0 (Heston tylko dla >0)
+		double rho{}; //correlation between underlying Brownian motions (asset price S(t) and variance v(t))
+		double v0{}; //starting variance
+	};
+
+	//Struktura modelu
+
+	class HestonParams {
+
+		//Sprawdzenie poprawności danych parametrów, implementuje w ten sposób by nigdzie na pewno nie dało się działać z niepoprawnymi danymi
+
+	private:
+
+		HestonParamsInput data_;
+
+		void validate() const {
+			if (!std::isfinite(data_.kappa) || data_.kappa < 0.0) {
+				throw std::invalid_argument("HestonParams: kappa must be finite and >= 0");
+			}
+			if (!std::isfinite(data_.v_hat) || data_.v_hat < 0.0) {
+				throw std::invalid_argument("HestonParams: v_bar must be finite and >= 0");
+			}
+			if (!std::isfinite(data_.gamma) || data_.gamma < 0.0) {
+				throw std::invalid_argument("HestonParams: gamma must be finite and >= 0");
+			}
+			if (!std::isfinite(data_.v0) || data_.v0 < 0.0) {
+				throw std::invalid_argument("HestonParams: v0 must be finite and >= 0");
+			}
+			if (!std::isfinite(data_.rho) || data_.rho < -1.0 || data_.rho > 1.0) {
+				throw std::invalid_argument("HestonParams: rho must be finite and in [-1, 1]");
+			}
+		}
+
+	public:
+
+		explicit HestonParams(HestonParamsInput in) : data_(in) {
+			validate();
+		}
+
+		//Dane przeszły kontrole to dajemy dostęp do odczytu
+
+		[[nodiscard]] double kappa() const noexcept { return data_.kappa; }
+		[[nodiscard]] double v_hat() const noexcept { return data_.v_hat; }
+		[[nodiscard]] double gamma() const noexcept { return data_.gamma; }
+		[[nodiscard]] double rho() const noexcept { return data_.rho; }
+		[[nodiscard]] double v0() const noexcept { return data_.v0; }
+
+		[[nodiscard]] HestonParamsInput to_input() const noexcept { return data_; }
+
+		//Mimo, że przy deklaracji zmiennych zakomentowałem gamme większą od 0 to prawda jest taka, że dla gammy równej zero o ile nie jest to model Hestona to bez większych kosztów możemy to obliczyć, ponieważ jest to wtedy proste równanie zwyczajne. Dlatego nie odrzucam takiej gammy przy weryfikacji poprawnosci zmiennych
+
+		[[nodiscard]] bool is_deterministic_variance() const noexcept {
+			return data_.gamma == 0;
+		}
+
+		//Do zagwaranowania dodatniości procesu CIR, który jest składową modelu Hestona potrzebne jest spełnienie warunku Fellera: 2 \kappa \hat(v) >= \gamma^2
+
+		[[nodiscard]] bool feller_condition() const noexcept {
+			return 2.0 * data_.kappa * data_.v_hat >= data_.gamma * data_.gamma;
+		}
+
+		//Proces CIR można związać dystrybuantą z niecentralnym rozkładem chi-kwadratu a ilość stopni swobody jest wyrażana wzorem 4 \kappa \hat(v) / \gamma^2
+
+		[[nodiscard]] std::optional<double> cir_dof() const noexcept {
+			if (data_.gamma == 0.0) {
+				return std::nullopt;
+			}
+			return (4.0 * data_.kappa * data_.v_hat) / (data_.gamma * data_.gamma);
+		}
+
+
+	};
+
+	// Struktura początkowa rynku
+
+	struct MarketParamsInput {
+		double s0{};    // cena początkowa instrumentu > 0
+		double r{};     // stopa wolna od ryzyka
+		double q{ 0.0 };  // ciągła stopa dywidendy
+	};
+
+	class MarketParams {
+
+		//Sprawdzenie poprawności danych parametrów, implementuje w ten sposób by nigdzie na pewno nie dało się działać z niepoprawnymi danymi
+
+	private:
+		MarketParamsInput data_;
+
+		void validate() const {
+			if (!std::isfinite(data_.s0) || data_.s0 <= 0.0) {
+				throw std::invalid_argument("MarketParams: s0 must be finite and > 0");
+			}
+			if (!std::isfinite(data_.r)) {
+				throw std::invalid_argument("MarketParams: r must be finite");
+			}
+			if (!std::isfinite(data_.q)) {
+				throw std::invalid_argument("MarketParams: q must be finite");
+			}
+		}
+
+	public:
+		explicit MarketParams(MarketParamsInput in) : data_(in) {
+			validate();
+		}
+
+		//Dane przeszły kontrole to dajemy dostęp do odczytu
+
+		[[nodiscard]] double s0() const noexcept { return data_.s0; }
+		[[nodiscard]] double r() const noexcept { return data_.r; }
+		[[nodiscard]] double q() const noexcept { return data_.q; }
+
+		[[nodiscard]] MarketParamsInput to_input() const noexcept { return data_; }
+	};
+
+	//Struktura opcji, rozważane są opcje Europejskie jedynie
+
+	struct OptionSpecInput {
+		double strike{};    //cena wykonania
+		double maturity{};  //czas do osiągniecia dojrzałości
+		OptionType type{ OptionType::Call };
+	};
+
+	class OptionSpec {
+
+		//Sprawdzenie poprawności danych parametrów, implementuje w ten sposób by nigdzie na pewno nie dało się działać z niepoprawnymi danymi
+
+	private:
+		OptionSpecInput data_;
+
+		void validate() const {
+			if (!std::isfinite(data_.strike) || data_.strike <= 0.0) {
+				throw std::invalid_argument("OptionSpec: strike must be finite and > 0");
+			}
+			if (!std::isfinite(data_.maturity) || data_.maturity <= 0.0) {
+				throw std::invalid_argument("OptionSpec: maturity must be finite and > 0");
+			}
+		}
+
+	public:
+		explicit OptionSpec(OptionSpecInput in) : data_(in) {
+			validate();
+		}
+
+		//Dane przeszły kontrole to dajemy dostęp do odczytu
+
+		[[nodiscard]] double strike() const noexcept { return data_.strike; }
+		[[nodiscard]] double maturity() const noexcept { return data_.maturity; }
+		[[nodiscard]] OptionType type() const noexcept { return data_.type; }
+
+		[[nodiscard]] OptionSpecInput to_input() const noexcept { return data_; }
+	};
+
+	//Struktura wyników Monte Carlo
+
+	struct McResult {
+		double price{};             //Wyliczona symulacjami cena opcji
+		double std_error{};         //Odchylenie standardowe estymacji Monte Carlo
+		std::size_t num_paths{};
+
+		//Chcemy, żeby poza wartością otrzymwyać przedział ufności na poziomie 95%, stała to \Phi^{-1}(0.975), gdzie \Phi to dystrybuanta rozkładu normalnego
+
+		[[nodiscard]] constexpr double ci95_half_width() const noexcept {
+			return 1.959963984540054 * std_error;
+		}
+	};
+
+}
