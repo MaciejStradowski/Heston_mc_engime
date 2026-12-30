@@ -2,13 +2,12 @@
 
 #include <array>
 #include <bit>
-#include <cmath>
 #include <cstdint>
 #include <limits>
 
 namespace heston {
 
-//Wprowadzamy generator liczb losowych Xoshiro256++
+	//Wprowadzamy generator liczb losowych Xoshiro256++
 
 	class Xoshiro256pp {
 	public:
@@ -33,8 +32,6 @@ namespace heston {
 			s_[1] = splitmix64(sm);
 			s_[2] = splitmix64(sm);
 			s_[3] = splitmix64(sm);
-			has_spare_ = false;
-			spare_ = 0.0;
 		}
 
 		//Podstawowy krok Xoshiro256++
@@ -54,50 +51,13 @@ namespace heston {
 			return result;
 		}
 
-		// Interfejs zgodny z std::uniform_random_bit_generator (dla STL <random>)
+		//Interfejs zgodny z std::uniform_random_bit_generator (dla STL <random>)
 
 		[[nodiscard]] result_type operator()() noexcept {
 			return next_u64();
 		}
 
-		// Rozkład jednostajny na przedziale [0, 1)
-
-		[[nodiscard]] double uniform01() noexcept {
-			constexpr double kInv2Pow53 = 0x1.0p-53;
-			return static_cast<double>(next_u64() >> 11) * kInv2Pow53;
-		}
-
-		// Rozkład jednostajny na przedziale otwartym (0, 1)
-
-		[[nodiscard]] double uniform_open01() noexcept {
-			constexpr double kInv2Pow52 = 0x1.0p-52;
-			return (static_cast<double>(next_u64() >> 12) + 0.5) * kInv2Pow52;
-		}
-
-		// Standardowy rozkład normalny N(0, 1)
-
-		[[nodiscard]] double normal() noexcept {
-			if (has_spare_) {
-				has_spare_ = false;
-				return spare_;
-			}
-
-			double u = 0.0;
-			double v = 0.0;
-			double s = 0.0;
-			do {
-				u = 2.0 * uniform_open01() - 1.0;
-				v = 2.0 * uniform_open01() - 1.0;
-				s = u * u + v * v;
-			} while (s >= 1.0 || s == 0.0);
-
-			const double mul = std::sqrt(-2.0 * std::log(s) / s);
-			spare_ = v * mul;
-			has_spare_ = true;
-			return u * mul;
-		}
-
-		// Przesuwa stan generatora o 2^128 kroków, żeby zapewnić rozłączne strumienie dla wątków
+		//Przesuwa stan generatora o 2^128 kroków, żeby zapewnić rozłączne strumienie dla wątków
 
 		void jump() noexcept {
 			static constexpr std::array<std::uint64_t, 4> kJump = {
@@ -128,11 +88,9 @@ namespace heston {
 			s_[1] = s1;
 			s_[2] = s2;
 			s_[3] = s3;
-			has_spare_ = false;
-			spare_ = 0.0;
 		}
 
-		//Nowa instancję przesunięta o 2^128 kroków
+		//Nowa instancja przesunięta o 2^128 kroków
 
 		[[nodiscard]] Xoshiro256pp jumped() const noexcept {
 			Xoshiro256pp copy = *this;
@@ -140,10 +98,10 @@ namespace heston {
 			return copy;
 		}
 
+		[[nodiscard]] bool operator==(const Xoshiro256pp&) const noexcept = default;
+
 	private:
 		std::array<std::uint64_t, 4> s_{};
-		double spare_{ 0.0 };
-		bool has_spare_{ false };
 
 		static constexpr std::uint64_t splitmix64(std::uint64_t& x) noexcept {
 			std::uint64_t z = (x += 0x9e3779b97f4a7c15ULL);

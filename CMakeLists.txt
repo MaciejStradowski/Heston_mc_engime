@@ -43,6 +43,7 @@ if(BUILD_TESTING)
         tests/test_smoke.cpp
         tests/test_types.cpp
         tests/test_rng.cpp
+        tests/test_distributions.cpp
     )
     target_link_libraries(heston_tests PRIVATE heston_core Catch2::Catch2WithMain)
 
