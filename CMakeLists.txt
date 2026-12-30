@@ -30,8 +30,13 @@ target_link_libraries(heston_cli PRIVATE heston_core)
 # Testy jednostkowe
 
 include(CTest)
-if(BUILD_TESTING)
+option(HESTON_BUILD_BENCHMARKS "Build Google Benchmark targets" ON)
+
+if(BUILD_TESTING OR HESTON_BUILD_BENCHMARKS)
     include(FetchContent)
+endif()
+
+if(BUILD_TESTING)
     FetchContent_Declare(
         Catch2
         GIT_REPOSITORY https://github.com/catchorg/Catch2.git
@@ -50,4 +55,27 @@ if(BUILD_TESTING)
     list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
     include(Catch)
     catch_discover_tests(heston_tests)
+endif()
+
+if(HESTON_BUILD_BENCHMARKS)
+    set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+    set(BENCHMARK_ENABLE_GTEST_TESTS OFF CACHE BOOL "" FORCE)
+    set(BENCHMARK_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+    set(BENCHMARK_ENABLE_WERROR OFF CACHE BOOL "" FORCE)
+
+    FetchContent_Declare(
+        benchmark
+        GIT_REPOSITORY https://github.com/google/benchmark.git
+        GIT_TAG v1.9.1
+    )
+    FetchContent_MakeAvailable(benchmark)
+
+    add_executable(heston_benchmarks
+        benchmarks/bench_core.cpp
+    )
+
+    target_link_libraries(heston_benchmarks PRIVATE
+        heston_core
+        benchmark::benchmark_main
+    )
 endif()
