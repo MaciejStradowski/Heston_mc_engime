@@ -169,6 +169,13 @@ namespace heston {
 		[[nodiscard]] OptionSpecInput to_input() const noexcept { return data_; }
 	};
 
+	//Struktura pojedyńczej ścieżki w Monte Carlo, przechowywane w logarytmie
+
+	struct PathState {
+		double log_s{};
+		double v{};
+	};
+
 	//Struktura wyników Monte Carlo
 
 	struct McResult {

@@ -52,6 +52,7 @@ if(BUILD_TESTING)
         tests/test_black_scholes.cpp
         tests/test_heston_cf.cpp
         tests/test_cos_pricer.cpp
+        tests/test_monte_carlo.cpp
     )
     target_link_libraries(heston_tests PRIVATE heston_core Catch2::Catch2WithMain)
 

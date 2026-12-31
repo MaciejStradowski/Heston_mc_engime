@@ -1,0 +1,140 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <cmath>
+#include <cstddef>
+#include <limits>
+#include <stdexcept>
+
+#include "heston/analytic/black_scholes.hpp"
+#include "heston/analytic/cos_pricer.hpp"
+#include "heston/simulation/euler_stepper.hpp"
+#include "heston/simulation/mc_pricer.hpp"
+
+using Catch::Matchers::WithinAbs;
+
+TEST_CASE("RunningStats: mean and standard error", "[simulation]") {
+    heston::RunningStats stats;
+    REQUIRE(stats.std_error() == 0.0);
+
+    for (const double x : { 1.0, 2.0, 3.0, 4.0 }) {
+        stats.add(x);
+    }
+
+    //Wariancja z próby to 5/3, więc błąd standardowy to sqrt(5/3 / 4)
+
+    REQUIRE(stats.count() == 4);
+    REQUIRE_THAT(stats.mean(), WithinAbs(2.5, 1e-15));
+    REQUIRE_THAT(stats.std_error(), WithinAbs(std::sqrt(5.0 / 12.0), 1e-15));
+}
+
+TEST_CASE("Euler: matches Black-Scholes for constant variance", "[simulation]") {
+
+    //Dla gamma = 0 i v0 = v_bar wariancja jest stała, więc schemat nie ma błędu dyskretyzacji i zostaje tylko błąd statystyczny
+
+    const heston::HestonParams model({
+        .kappa = 2.0, .v_bar = 0.04, .gamma = 0.0, .rho = -0.5, .v0 = 0.04
+        });
+    const heston::MarketParams market({ .s0 = 100.0, .r = 0.05, .q = 0.02 });
+
+    for (const auto type : { heston::OptionType::Call, heston::OptionType::Put }) {
+        const heston::OptionSpec option({ .strike = 105.0, .maturity = 1.0, .type = type });
+        const auto result = heston::mc_european_price<heston::EulerStepper>(model, market, option, 4, 100'000, 2026);
+        const double expected = heston::black_scholes_price(market, option, 0.2);
+        CAPTURE(result.price, result.std_error, expected);
+        REQUIRE(result.num_paths == 100'000);
+        REQUIRE_THAT(result.price, WithinAbs(expected, 4.0 * result.std_error));
+    }
+}
+
+TEST_CASE("Euler: matches COS in the mild regime", "[simulation]") {
+    const heston::HestonParams mild({
+        .kappa = 2.0, .v_bar = 0.04, .gamma = 0.3, .rho = -0.5, .v0 = 0.04
+        });
+    const heston::MarketParams market({ .s0 = 100.0 });
+
+    //Skrajne ceny wykonania są potrzebne, bo to na nich najlepiej widać korelację ceny i wariancji
+
+    for (const double strike : { 80.0, 100.0, 130.0 }) {
+        const heston::OptionSpec option({ .strike = strike, .maturity = 1.0 });
+        const auto result = heston::mc_european_price<heston::EulerStepper>(mild, market, option, 32, 40'000, 7);
+        const double expected = heston::heston_cos_price(mild, market, option);
+        CAPTURE(strike, result.price, result.std_error, expected);
+        REQUIRE_THAT(result.price, WithinAbs(expected, 4.0 * result.std_error));
+    }
+}
+
+TEST_CASE("Euler: discretization bias in the Andersen stress test", "[simulation]") {
+
+    //Przy mocno naruszonym warunku Fellera Euler ma duży błąd dyskretyzacji. Nie jest to błąd w kodzie, tylko cecha schematu, dlatego sprawdzam czy maleje razem z krokiem
+
+    const heston::HestonParams andersen({
+        .kappa = 0.5, .v_bar = 0.04, .gamma = 1.0, .rho = -0.9, .v0 = 0.04
+        });
+    const heston::MarketParams market({ .s0 = 100.0 });
+    const heston::OptionSpec option({ .strike = 100.0, .maturity = 10.0 });
+    const double expected = heston::heston_cos_price(andersen, market, option);
+
+    const auto coarse = heston::mc_european_price<heston::EulerStepper>(andersen, market, option, 10, 20'000, 11);
+    const auto fine = heston::mc_european_price<heston::EulerStepper>(andersen, market, option, 80, 20'000, 11);
+    const double coarse_bias = coarse.price - expected;
+    const double fine_bias = fine.price - expected;
+
+    CAPTURE(coarse_bias, fine_bias, fine.std_error);
+    REQUIRE(coarse_bias > 10.0 * coarse.std_error);
+    REQUIRE(std::abs(fine_bias) < 0.5 * coarse_bias);
+}
+
+TEST_CASE("Euler: martingale property and mean variance", "[simulation]") {
+    const heston::HestonParams model({
+        .kappa = 2.0, .v_bar = 0.04, .gamma = 0.3, .rho = -0.5, .v0 = 0.09
+        });
+    const heston::MarketParams market({ .s0 = 100.0, .r = 0.05, .q = 0.02 });
+    constexpr int num_steps = 32;
+    constexpr double maturity = 1.0;
+    constexpr double dt = maturity / num_steps;
+
+    const heston::EulerStepper stepper(model, market, dt);
+    heston::Xoshiro256pp rng(5);
+    heston::RunningStats discounted_spot;
+    heston::RunningStats variance;
+
+    for (int path = 0; path < 40'000; ++path) {
+        heston::PathState state{ .log_s = std::log(100.0), .v = 0.09 };
+        for (int i = 0; i < num_steps; ++i) {
+            stepper.step(state, rng);
+        }
+        discounted_spot.add(std::exp(state.log_s - 0.03 * maturity));
+        variance.add(state.v);
+    }
+
+    REQUIRE_THAT(discounted_spot.mean(), WithinAbs(100.0, 4.0 * discounted_spot.std_error()));
+
+    //Test martyngałowy nie wykryje błędu w wariancji, dlatego sprawdzam ją osobno. W schemacie Eulera zamiast exp(-kappa T) pojawia się (1 - kappa dt)^n
+
+    const double expected_variance = 0.04 + 0.05 * std::pow(1.0 - 2.0 * dt, num_steps);
+    REQUIRE_THAT(variance.mean(), WithinAbs(expected_variance, 4.0 * variance.std_error()));
+}
+
+TEST_CASE("Monte Carlo: reproducibility and validation", "[simulation]") {
+    const heston::HestonParams model({
+        .kappa = 0.5, .v_bar = 0.04, .gamma = 1.0, .rho = -0.9, .v0 = 0.04
+        });
+    const heston::MarketParams market({ .s0 = 100.0 });
+    const heston::OptionSpec option({ .strike = 100.0, .maturity = 1.0 });
+
+    //To samo ziarno musi dać dokładnie ten sam wynik, a inne ziarno inny
+
+    const auto first = heston::mc_european_price<heston::EulerStepper>(model, market, option, 10, 1'000, 1);
+    const auto second = heston::mc_european_price<heston::EulerStepper>(model, market, option, 10, 1'000, 1);
+    const auto other = heston::mc_european_price<heston::EulerStepper>(model, market, option, 10, 1'000, 2);
+    REQUIRE(first.price == second.price);
+    REQUIRE(first.std_error == second.std_error);
+    REQUIRE(first.price != other.price);
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    REQUIRE_THROWS_AS(heston::EulerStepper(model, market, 0.0), std::invalid_argument);
+    REQUIRE_THROWS_AS(heston::EulerStepper(model, market, -0.1), std::invalid_argument);
+    REQUIRE_THROWS_AS(heston::EulerStepper(model, market, nan), std::invalid_argument);
+    REQUIRE_THROWS_AS(heston::mc_european_price<heston::EulerStepper>(model, market, option, 0, 1'000, 1), std::invalid_argument);
+    REQUIRE_THROWS_AS(heston::mc_european_price<heston::EulerStepper>(model, market, option, 10, 1, 1), std::invalid_argument);
+}
