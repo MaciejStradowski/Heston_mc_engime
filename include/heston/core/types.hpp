@@ -15,7 +15,7 @@ namespace heston {
 	//Definiowanie parametrów do modelu notacja z Osterlee str.231
 	struct HestonParamsInput {
 		double kappa{}; //speed of mean reversion >= 0
-		double v_hat{}; //long-term mean of the variance process >= 0
+		double v_bar{}; //long-term mean of the variance process >= 0
 		double gamma{}; //volatility of the volatility >= 0 (Heston tylko dla >0)
 		double rho{}; //correlation between underlying Brownian motions (asset price S(t) and variance v(t))
 		double v0{}; //starting variance
@@ -35,7 +35,7 @@ namespace heston {
 			if (!std::isfinite(data_.kappa) || data_.kappa < 0.0) {
 				throw std::invalid_argument("HestonParams: kappa must be finite and >= 0");
 			}
-			if (!std::isfinite(data_.v_hat) || data_.v_hat < 0.0) {
+			if (!std::isfinite(data_.v_bar) || data_.v_bar < 0.0) {
 				throw std::invalid_argument("HestonParams: v_bar must be finite and >= 0");
 			}
 			if (!std::isfinite(data_.gamma) || data_.gamma < 0.0) {
@@ -58,7 +58,7 @@ namespace heston {
 		//Dane przeszły kontrole to dajemy dostęp do odczytu
 
 		[[nodiscard]] double kappa() const noexcept { return data_.kappa; }
-		[[nodiscard]] double v_hat() const noexcept { return data_.v_hat; }
+		[[nodiscard]] double v_bar() const noexcept { return data_.v_bar; }
 		[[nodiscard]] double gamma() const noexcept { return data_.gamma; }
 		[[nodiscard]] double rho() const noexcept { return data_.rho; }
 		[[nodiscard]] double v0() const noexcept { return data_.v0; }
@@ -71,19 +71,20 @@ namespace heston {
 			return data_.gamma == 0;
 		}
 
-		//Do zagwaranowania dodatniości procesu CIR, który jest składową modelu Hestona potrzebne jest spełnienie warunku Fellera: 2 \kappa \hat(v) >= \gamma^2
+		//Do zagwarantowania ścisłej dodatniości procesu CIR, który jest składową modelu Hestona potrzebne jest spełnienie warunku Fellera: 2 \kappa \bar(v) >= \gamma^2, warto zaznaczyć, że wynik jest diagnostyczny, ponieważ dokładnie na granicy może zależeć od przybliżeń,
 
 		[[nodiscard]] bool feller_condition() const noexcept {
-			return 2.0 * data_.kappa * data_.v_hat >= data_.gamma * data_.gamma;
+			return 2.0 * data_.kappa * data_.v_bar >= data_.gamma * data_.gamma;
 		}
 
-		//Proces CIR można związać dystrybuantą z niecentralnym rozkładem chi-kwadratu a ilość stopni swobody jest wyrażana wzorem 4 \kappa \hat(v) / \gamma^2
+		//Proces CIR można związać dystrybuantą z niecentralnym rozkładem chi-kwadratu a ilość stopni swobody jest wyrażana wzorem 4 \kappa \bar(v) / \gamma^2 w warunku poniżej pilnuję też, żeby nie okazało się, że gamma jest zbyt bliskie zera by wynik kwadratu mieścił się w double
 
 		[[nodiscard]] std::optional<double> cir_dof() const noexcept {
-			if (data_.gamma == 0.0) {
+			const double dof = (4.0 * data_.kappa * data_.v_bar) / (data_.gamma * data_.gamma);
+			if (data_.gamma == 0.0 || !std::isfinite(dof)) {
 				return std::nullopt;
 			}
-			return (4.0 * data_.kappa * data_.v_hat) / (data_.gamma * data_.gamma);
+			return dof;
 		}
 
 

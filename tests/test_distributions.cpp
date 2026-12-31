@@ -6,6 +6,8 @@
 #include <limits>
 #include <numbers>
 #include <stdexcept>
+#include <algorithm>
+#include <vector>
 
 #include "heston/core/distributions.hpp"
 
@@ -177,6 +179,65 @@ TEST_CASE("Distributions: central chi-squared covering all internal Gamma branch
     REQUIRE_THROWS_AS(heston::sample_chi_squared(rng, -0.5), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::sample_chi_squared(rng, nan), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::sample_chi_squared(rng, inf), std::invalid_argument);
+}
+
+namespace {
+
+    //Dystrybuanta rozkładu Gamma(alpha, 1): szereg dla regularyzowanej niepełnej funkcji gamma P(alpha, x)
+
+    double gamma_unit_cdf(double alpha, double x) {
+        if (x <= 0.0) {
+            return 0.0;
+        }
+        double term = 1.0 / alpha;
+        double sum = term;
+        for (int k = 1; k < 10'000; ++k) {
+            term *= x / (alpha + k);
+            sum += term;
+            if (term < 1e-16 * sum) {
+                break;
+            }
+        }
+        return sum * std::exp(alpha * std::log(x) - x - std::lgamma(alpha));
+    }
+
+}
+
+TEST_CASE("Distributions: central chi-squared matches exact CDF (Kolmogorov-Smirnov)", "[distributions]") {
+    constexpr std::size_t n = 200'000;
+
+    //Wartość krytyczna testu KS dla poziomu istotności ok. 0.1%
+
+    constexpr double ks_critical = 1.95;
+
+    const double dofs[] = {
+        0.08, // alpha = 0.04 -> silnie naruszony Feller (stress test Andersena)
+        0.7,  // alpha = 0.35 -> redukcja logarytmiczna (alpha < 1)
+        1.0,  // alpha = 0.50 -> szybka ścieżka 0.5 * Z^2
+        2.0,  // alpha = 1.00 -> szybka ścieżka Exp(1)
+        2.2,  // alpha = 1.10 -> Marsaglia-Tsang, gdzie krok odrzucania ma duże znaczenie
+        9.0   // alpha = 4.50 -> Marsaglia-Tsang
+    };
+
+    std::vector<double> sample(n);
+    for (const double dof : dofs) {
+        heston::Xoshiro256pp rng(606);
+        for (double& x : sample) {
+            x = heston::sample_chi_squared(rng, dof);
+        }
+        std::sort(sample.begin(), sample.end());
+
+        double d_max = 0.0;
+        for (std::size_t i = 0; i < n; ++i) {
+            const double cdf = gamma_unit_cdf(0.5 * dof, 0.5 * sample[i]);
+            const double below = static_cast<double>(i) / static_cast<double>(n);
+            const double above = static_cast<double>(i + 1) / static_cast<double>(n);
+            d_max = std::max({ d_max, cdf - below, above - cdf });
+        }
+
+        CAPTURE(dof, d_max);
+        CHECK(std::sqrt(static_cast<double>(n)) * d_max < ks_critical);
+    }
 }
 
 TEST_CASE("Distributions: exact non-central chi-squared across all dof regimes", "[distributions]") {

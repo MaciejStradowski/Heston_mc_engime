@@ -49,6 +49,8 @@ if(BUILD_TESTING)
         tests/test_types.cpp
         tests/test_rng.cpp
         tests/test_distributions.cpp
+        tests/test_distributions.cpp
+        tests/test_black_scholes.cpp
     )
     target_link_libraries(heston_tests PRIVATE heston_core Catch2::Catch2WithMain)
 

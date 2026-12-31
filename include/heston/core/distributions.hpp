@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+#include <numbers>
 #include "heston/core/rng.hpp"
 
 namespace heston {
@@ -217,7 +218,14 @@ namespace heston {
         }
 
     }
-    //Odwrotna dystrybuanta standardowego rozkładu normalnego Phi^{-1}(p) dla p in (0, 1)
+
+    //Dystrybuanta rozkładu normalnego Phi(x)
+
+    [[nodiscard]] inline double normal_cdf(double x) noexcept {
+        return 0.5 * std::erfc(-x / std::numbers::sqrt2);
+    }
+
+    //Odwrotna dystrybuanta standardowego rozkładu normalnego Phi^{-1}(p) dla p w (0, 1)
 
     [[nodiscard]] inline double normal_inv_cdf(double p) {
         if (!std::isfinite(p) || p <= 0.0 || p >= 1.0) {
