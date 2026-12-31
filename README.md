@@ -38,8 +38,7 @@ Every discretization scheme is tested against an internal semi-analytical **COS 
 - [x] **Phase 1 — Foundation:** CMake setup (`CMakePresets.json`), Catch2 + Google Benchmark integration, `Xoshiro256++` RNG, Gamma/Poisson/exact non-central $\chi'^2$ samplers.
 - [x] **Phase 2 — Reference Oracle:** Semi-analytical COS pricer for European Heston options, validated against the Black–Scholes limit, published reference prices and a numerical Riccati solution of the characteristic function.
 - [ ] **Phase 3 — Discretization Schemes:** Single-threaded `HestonStepper` implementations for Euler FT, Milstein, AES, and QE-M with convergence plots vs. COS.
-- [ ] **Phase 4 — Exotics & Variance Reduction:** Asian, Barrier, and Lookback path accumulators; antithetic variates and COS-based control variates.
-- [ ] **Phase 5 — Concurrency & Benchmarks:** `std::jthread` batch parallelization, thread scaling benchmarks, and throughput comparison against reference Python code.
+- [ ] **Phase 4 — Concurrency & Benchmarks:** `std::jthread` batch parallelization, thread scaling benchmarks, and throughput comparison against reference Python code.
 
 ## Build & Test
 
