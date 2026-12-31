@@ -54,7 +54,7 @@ namespace heston {
 
     //Cena opcji europejskiej metodą Monte Carlo. Schemat dyskretyzacji jest parametrem szablonu, więc ta sama pętla posłuży też dla kolejnych schematów
 
-    template <typename Stepper>
+    template <HestonStepper Stepper>
     [[nodiscard]] McResult mc_european_price(
         const HestonParams& model,
         const MarketParams& market,

@@ -11,6 +11,7 @@
 #include "heston/analytic/cos_pricer.hpp"
 #include "heston/simulation/euler_stepper.hpp"
 #include "heston/simulation/mc_pricer.hpp"
+#include "heston/simulation/aes_stepper.hpp"
 
 using Catch::Matchers::WithinAbs;
 
@@ -20,6 +21,7 @@ using Catch::Matchers::WithinAbs;
 static_assert(heston::HestonStepper<heston::EulerStepper>);
 static_assert(heston::HestonStepper<heston::MilsteinStepper>);
 static_assert(!heston::HestonStepper<heston::RunningStats>);
+static_assert(heston::HestonStepper<heston::AesStepper>);
 
 TEST_CASE("RunningStats: mean and standard error", "[simulation]") {
     heston::RunningStats stats;
@@ -219,4 +221,104 @@ TEST_CASE("Milstein: validation", "[simulation]") {
     REQUIRE_THROWS_AS(heston::MilsteinStepper(model, market, 0.0), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::MilsteinStepper(model, market, -0.1), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::MilsteinStepper(model, market, nan), std::invalid_argument);
+}
+
+TEST_CASE("AES: exact moments of the variance and log-price increment", "[simulation]") {
+    const heston::MarketParams market({ .s0 = 100.0, .r = 0.05, .q = 0.02 });
+    constexpr double dt = 0.25;
+    constexpr double gamma = 1.0;
+    constexpr double v_bar = 0.04;
+    constexpr double rho = -0.9;
+
+    for (const double kappa : { 0.0, 0.5 }) {
+        for (const double v : { 0.04, 0.5 }) {
+            const heston::HestonParams model({
+                .kappa = kappa, .v_bar = v_bar, .gamma = gamma, .rho = rho, .v0 = v
+                });
+            const heston::AesStepper stepper(model, market, dt);
+
+            //Dokładna średnia i wariancja procesu CIR po czasie dt, dla kappa = 0 biorę granicę
+
+            const double decay = std::exp(-kappa * dt);
+            const double integrated_decay = (kappa > 0.0) ? (1.0 - decay) / kappa : dt;
+            const double mean = v_bar + (v - v_bar) * decay;
+            const double variance = gamma * gamma * integrated_decay * (v * decay + 0.5 * v_bar * (1.0 - decay));
+
+            heston::Xoshiro256pp rng(17);
+            heston::RunningStats v_mean;
+            heston::RunningStats v_variance;
+            heston::RunningStats residual_mean;
+            heston::RunningStats residual_variance;
+            int num_negative = 0;
+
+            for (int i = 0; i < 50'000; ++i) {
+                heston::PathState state{ .log_s = 0.0, .v = v };
+                stepper.step(state, rng);
+                num_negative += (state.v < 0.0);
+                v_mean.add(state.v);
+                v_variance.add((state.v - mean) * (state.v - mean));
+
+                //Z równania na v odzyskuję całkę losową, po odjęciu od logarytmu ceny wszystkiego co z niej wynika zostaje tylko część niezależna od wariancji
+
+                const double integral = (state.v - v - kappa * (v_bar - v) * dt) / gamma;
+                const double residual = state.log_s - (0.05 - 0.02 - 0.5 * v) * dt - rho * integral;
+                residual_mean.add(residual);
+                residual_variance.add(residual * residual);
+            }
+
+            CAPTURE(kappa, v);
+            REQUIRE(num_negative == 0);
+            REQUIRE_THAT(v_mean.mean(), WithinAbs(mean, 4.0 * v_mean.std_error()));
+            REQUIRE_THAT(v_variance.mean(), WithinAbs(variance, 4.0 * v_variance.std_error()));
+            REQUIRE_THAT(residual_mean.mean(), WithinAbs(0.0, 4.0 * residual_mean.std_error()));
+            REQUIRE_THAT(residual_variance.mean(), WithinAbs((1.0 - rho * rho) * v * dt, 4.0 * residual_variance.std_error()));
+        }
+    }
+}
+
+TEST_CASE("AES: matches COS in the mild regime", "[simulation]") {
+    const heston::HestonParams mild({
+        .kappa = 2.0, .v_bar = 0.04, .gamma = 0.3, .rho = -0.5, .v0 = 0.04
+        });
+    const heston::MarketParams market({ .s0 = 100.0 });
+
+    for (const double strike : { 80.0, 100.0, 130.0 }) {
+        const heston::OptionSpec option({ .strike = strike, .maturity = 1.0 });
+        const auto result = heston::mc_european_price<heston::AesStepper>(mild, market, option, 32, 40'000, 7);
+        const double expected = heston::heston_cos_price(mild, market, option);
+        CAPTURE(strike, result.price, result.std_error, expected);
+        REQUIRE_THAT(result.price, WithinAbs(expected, 4.0 * result.std_error));
+    }
+}
+
+TEST_CASE("AES: smaller bias than Euler in the Andersen stress test", "[simulation]") {
+    const heston::HestonParams andersen({
+        .kappa = 0.5, .v_bar = 0.04, .gamma = 1.0, .rho = -0.9, .v0 = 0.04
+        });
+    const heston::MarketParams market({ .s0 = 100.0 });
+    const heston::OptionSpec option({ .strike = 100.0, .maturity = 10.0 });
+    const double expected = heston::heston_cos_price(andersen, market, option);
+
+    const auto euler = heston::mc_european_price<heston::EulerStepper>(andersen, market, option, 40, 20'000, 11);
+    const auto aes = heston::mc_european_price<heston::AesStepper>(andersen, market, option, 40, 20'000, 11);
+    const double euler_bias = euler.price - expected;
+    const double aes_bias = aes.price - expected;
+
+    CAPTURE(euler_bias, aes_bias, aes.std_error);
+    REQUIRE(std::abs(aes_bias) < 0.5 * euler_bias);
+}
+
+TEST_CASE("AES: validation", "[simulation]") {
+    const heston::HestonParams model({
+        .kappa = 0.5, .v_bar = 0.04, .gamma = 1.0, .rho = -0.9, .v0 = 0.04
+        });
+    const heston::HestonParams zero_gamma({
+        .kappa = 0.5, .v_bar = 0.04, .gamma = 0.0, .rho = -0.9, .v0 = 0.04
+        });
+    const heston::MarketParams market({ .s0 = 100.0 });
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    REQUIRE_THROWS_AS(heston::AesStepper(model, market, 0.0), std::invalid_argument);
+    REQUIRE_THROWS_AS(heston::AesStepper(model, market, -0.1), std::invalid_argument);
+    REQUIRE_THROWS_AS(heston::AesStepper(model, market, nan), std::invalid_argument);
+    REQUIRE_THROWS_AS(heston::AesStepper(zero_gamma, market, 0.1), std::invalid_argument);
 }
