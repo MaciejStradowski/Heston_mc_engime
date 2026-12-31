@@ -4,6 +4,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+#include <concepts>
+
 #include "heston/core/rng.hpp"
 #include "heston/core/types.hpp"
 
@@ -39,6 +41,16 @@ namespace heston {
             return std::sqrt(sum_sq_dev_ / (n - 1.0) / n);
         }
     };
+
+    //Warunki, które musi spełniać schemat, żeby działał w pętli Monte Carlo czyli konstruktor (model, rynek, krok) i funkcja step zmieniająca stan ścieżki. Dzięki temu przy pomyłce kompilator od razu powie czego brakuje
+
+    template <typename T>
+    concept HestonStepper =
+        std::constructible_from<T, const HestonParams&, const MarketParams&, double>&&
+        requires(const T& stepper, PathState& state, Xoshiro256pp& rng) {
+            { stepper.step(state, rng) } -> std::same_as<void>;
+    };
+
 
     //Cena opcji europejskiej metodą Monte Carlo. Schemat dyskretyzacji jest parametrem szablonu, więc ta sama pętla posłuży też dla kolejnych schematów
 

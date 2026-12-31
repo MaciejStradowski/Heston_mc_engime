@@ -4,13 +4,22 @@
 #include <cstddef>
 #include <limits>
 #include <stdexcept>
+#include <cstdint>
 
+#include "heston/simulation/milstein_stepper.hpp"
 #include "heston/analytic/black_scholes.hpp"
 #include "heston/analytic/cos_pricer.hpp"
 #include "heston/simulation/euler_stepper.hpp"
 #include "heston/simulation/mc_pricer.hpp"
 
 using Catch::Matchers::WithinAbs;
+
+
+//Sprawdzane już przy kompilacji, schematy muszą pasować do pętli Monte Carlo
+
+static_assert(heston::HestonStepper<heston::EulerStepper>);
+static_assert(heston::HestonStepper<heston::MilsteinStepper>);
+static_assert(!heston::HestonStepper<heston::RunningStats>);
 
 TEST_CASE("RunningStats: mean and standard error", "[simulation]") {
     heston::RunningStats stats;
@@ -137,4 +146,77 @@ TEST_CASE("Monte Carlo: reproducibility and validation", "[simulation]") {
     REQUIRE_THROWS_AS(heston::EulerStepper(model, market, nan), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::mc_european_price<heston::EulerStepper>(model, market, option, 0, 1'000, 1), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::mc_european_price<heston::EulerStepper>(model, market, option, 10, 1, 1), std::invalid_argument);
+}
+
+TEST_CASE("Milstein: single step differs from Euler only by the correction", "[simulation]") {
+    const heston::HestonParams model({
+        .kappa = 0.5, .v_bar = 0.04, .gamma = 1.0, .rho = -0.9, .v0 = 0.04
+        });
+    const heston::MarketParams market({ .s0 = 100.0, .r = 0.05, .q = 0.02 });
+    constexpr double dt = 1.0 / 32.0;
+    const heston::EulerStepper euler(model, market, dt);
+    const heston::MilsteinStepper milstein(model, market, dt);
+
+    //Dla v <= 0 poprawka ma zniknąć i oba schematy mają dać to samo
+
+    for (const double v : { 0.04, 0.5, 0.0, -0.01 }) {
+        for (std::uint64_t seed = 1; seed <= 100; ++seed) {
+            heston::Xoshiro256pp rng_euler(seed);
+            heston::Xoshiro256pp rng_milstein(seed);
+            heston::Xoshiro256pp rng_z(seed);
+            heston::PathState state_euler{ .log_s = 0.0, .v = v };
+            heston::PathState state_milstein{ .log_s = 0.0, .v = v };
+            euler.step(state_euler, rng_euler);
+            milstein.step(state_milstein, rng_milstein);
+
+            const double z_v = heston::sample_normal(rng_z);
+            const double correction = (v > 0.0) ? 0.25 * dt * (z_v * z_v - 1.0) : 0.0;
+            CAPTURE(v, seed, z_v);
+            REQUIRE(state_milstein.log_s == state_euler.log_s);
+            REQUIRE_THAT(state_milstein.v - state_euler.v, WithinAbs(correction, 1e-14));
+        }
+    }
+}
+
+TEST_CASE("Milstein: matches COS in the mild regime", "[simulation]") {
+    const heston::HestonParams mild({
+        .kappa = 2.0, .v_bar = 0.04, .gamma = 0.3, .rho = -0.5, .v0 = 0.04
+        });
+    const heston::MarketParams market({ .s0 = 100.0 });
+
+    for (const double strike : { 80.0, 100.0, 130.0 }) {
+        const heston::OptionSpec option({ .strike = strike, .maturity = 1.0 });
+        const auto result = heston::mc_european_price<heston::MilsteinStepper>(mild, market, option, 32, 40'000, 7);
+        const double expected = heston::heston_cos_price(mild, market, option);
+        CAPTURE(strike, result.price, result.std_error, expected);
+        REQUIRE_THAT(result.price, WithinAbs(expected, 4.0 * result.std_error));
+    }
+}
+
+TEST_CASE("Milstein: smaller bias than Euler in the Andersen stress test", "[simulation]") {
+    const heston::HestonParams andersen({
+        .kappa = 0.5, .v_bar = 0.04, .gamma = 1.0, .rho = -0.9, .v0 = 0.04
+        });
+    const heston::MarketParams market({ .s0 = 100.0 });
+    const heston::OptionSpec option({ .strike = 100.0, .maturity = 10.0 });
+    const double expected = heston::heston_cos_price(andersen, market, option);
+
+    const auto euler = heston::mc_european_price<heston::EulerStepper>(andersen, market, option, 40, 20'000, 11);
+    const auto milstein = heston::mc_european_price<heston::MilsteinStepper>(andersen, market, option, 40, 20'000, 11);
+    const double euler_bias = euler.price - expected;
+    const double milstein_bias = milstein.price - expected;
+
+    CAPTURE(euler_bias, milstein_bias, milstein.std_error);
+    REQUIRE(std::abs(milstein_bias) < 0.5 * euler_bias);
+}
+
+TEST_CASE("Milstein: validation", "[simulation]") {
+    const heston::HestonParams model({
+        .kappa = 0.5, .v_bar = 0.04, .gamma = 1.0, .rho = -0.9, .v0 = 0.04
+        });
+    const heston::MarketParams market({ .s0 = 100.0 });
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    REQUIRE_THROWS_AS(heston::MilsteinStepper(model, market, 0.0), std::invalid_argument);
+    REQUIRE_THROWS_AS(heston::MilsteinStepper(model, market, -0.1), std::invalid_argument);
+    REQUIRE_THROWS_AS(heston::MilsteinStepper(model, market, nan), std::invalid_argument);
 }
