@@ -2,7 +2,7 @@
 
 Multi-threaded C++20 Monte Carlo engine for pricing path-dependent equity options under the Heston stochastic volatility model.
 
-Built as a performance-oriented C++ implementation and numerical study based on *Mathematical Modeling and Computation in Finance* (Oosterlee & Grzelak, 2019) and Andersen's Quadratic Exponential (QE) discretization framework (2008).
+Built as a performance-oriented C++ implementation and numerical study based mostly on *Mathematical Modeling and Computation in Finance* (Oosterlee & Grzelak, 2019) and Andersen's Quadratic Exponential (QE) discretization framework (2008).
 
 ## Motivation & Mathematical Formulation
 
@@ -36,7 +36,7 @@ Every discretization scheme is tested against an internal semi-analytical **COS 
 ## Roadmap
 
 - [x] **Phase 1 — Foundation:** CMake setup (`CMakePresets.json`), Catch2 + Google Benchmark integration, `Xoshiro256++` RNG, Gamma/Poisson/exact non-central $\chi'^2$ samplers.
-- [ ] **Phase 2 — Reference Oracle:** Semi-analytical COS pricer for European Heston options (Black–Scholes limit and put–call parity tests: $C - P = S_0 e^{-qT} - K e^{-rT}$).
+- [x] **Phase 2 — Reference Oracle:** Semi-analytical COS pricer for European Heston options, validated against the Black–Scholes limit, published reference prices and a numerical Riccati solution of the characteristic function.
 - [ ] **Phase 3 — Discretization Schemes:** Single-threaded `HestonStepper` implementations for Euler FT, Milstein, AES, and QE-M with convergence plots vs. COS.
 - [ ] **Phase 4 — Exotics & Variance Reduction:** Asian, Barrier, and Lookback path accumulators; antithetic variates and COS-based control variates.
 - [ ] **Phase 5 — Concurrency & Benchmarks:** `std::jthread` batch parallelization, thread scaling benchmarks, and throughput comparison against reference Python code.
@@ -63,3 +63,4 @@ ctest --test-dir build --output-on-failure
 
 1. C. W. Oosterlee, L. A. Grzelak, *Mathematical Modeling and Computation in Finance*, World Scientific, 2019 (Chapters 6, 8, 9).
 2. L. Andersen, *Simple and Efficient Simulation of the Heston Stochastic Volatility Model*, Journal of Computational Finance, 2008.
+3. F. Fang, C. W. Oosterlee, *A Novel Pricing Method for European Options Based on Fourier-Cosine Series Expansions*, SIAM Journal on Scientific Computing, 2008.

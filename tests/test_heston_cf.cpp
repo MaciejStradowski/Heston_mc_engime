@@ -119,4 +119,10 @@ TEST_CASE("Heston CF: deterministic variance and validation", "[analytic]") {
     REQUIRE_THROWS_AS(heston::heston_char_function(model, market, 0.0, u), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::heston_char_function(model, market, nan, u), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::integrated_variance(model, -1.0), std::invalid_argument);
+
+    const heston::HestonParams tiny_kappa({
+    .kappa = 1e-20, .v_bar = 0.04, .gamma = 0.0, .rho = -0.5, .v0 = 0.09
+        });
+    REQUIRE_THAT(heston::integrated_variance(tiny_kappa, 1.0), WithinAbs(0.09, 1e-15));
+
 }

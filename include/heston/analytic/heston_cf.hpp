@@ -34,8 +34,8 @@ namespace heston {
             return model.v0() * maturity;
         }
 
-        const double decay = std::exp(-model.kappa() * maturity);
-        return model.v_bar() * maturity + (model.v0() - model.v_bar()) * (1.0 - decay) / model.kappa();
+        const double decay = -std::expm1(-model.kappa() * maturity);
+        return model.v_bar() * maturity + (model.v0() - model.v_bar()) * decay / model.kappa();
     }
 
     //Funkcja charakterystyczna E[exp(iuX)] dla X = ln(S(T) / S(0))
