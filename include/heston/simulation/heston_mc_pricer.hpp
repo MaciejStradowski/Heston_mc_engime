@@ -45,7 +45,7 @@ namespace heston {
     //Cena opcji europejskiej metodą Monte Carlo. Schemat dyskretyzacji jest parametrem szablonu, więc ta sama pętla posłuży też dla kolejnych schematów
 
     template <HestonStepper Stepper>
-    [[nodiscard]] McResult mc_european_price(
+    [[nodiscard]] McResult heston_mc_price(
         const HestonParams& model,
         const MarketParams& market,
         const OptionSpec& option,
@@ -54,10 +54,10 @@ namespace heston {
         std::uint64_t seed
     ) {
         if (num_steps == 0) {
-            throw std::invalid_argument("Monte Carlo number of steps must be > 0");
+            throw std::invalid_argument("heston_mc_price: num_steps must be > 0");
         }
         if (num_paths < 2) {
-            throw std::invalid_argument("Monte Carlo number of paths must be >= 2");
+            throw std::invalid_argument("heston_mc_price: num_paths must be >= 2");
         }
 
         const Stepper stepper(model, market, option.maturity() / static_cast<double>(num_steps));

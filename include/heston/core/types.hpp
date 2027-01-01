@@ -8,200 +8,198 @@
 
 namespace heston {
 
-	enum class OptionType {
-		Call,
-		Put
-	};
+    enum class OptionType {
+        Call,
+        Put
+    };
 
-	//Definiowanie parametrów do modelu notacja z Osterlee str.231
-	struct HestonParamsInput {
-		double kappa{}; //speed of mean reversion >= 0
-		double v_bar{}; //long-term mean of the variance process >= 0
-		double gamma{}; //volatility of the volatility >= 0 (Heston tylko dla >0)
-		double rho{}; //correlation between underlying Brownian motions (asset price S(t) and variance v(t))
-		double v0{}; //starting variance
-	};
+    //Definiowanie parametrów do modelu notacja z Oosterlee str.231
+    struct HestonParamsInput {
+        double kappa{};  //szybkość powrotu wariancji do średniej >= 0
+        double v_bar{};  //długoterminowa średnia wariancji >= 0
+        double gamma{};  //zmienność wariancji >= 0
+        double rho{};    //korelacja ruchów Browna ceny i wariancji, w [-1, 1]
+        double v0{};     //wariancja początkowa >= 0
+    };
 
-	//Struktura modelu
+    //Struktura modelu
 
-	class HestonParams {
+    class HestonParams {
 
-		//Sprawdzenie poprawności danych parametrów, implementuje w ten sposób by nigdzie na pewno nie dało się działać z niepoprawnymi danymi
+        //Sprawdzenie poprawności danych parametrów, implementuje w ten sposób by nigdzie na pewno nie dało się działać z niepoprawnymi danymi
 
-	private:
+    private:
 
-		HestonParamsInput data_;
+        HestonParamsInput data_;
 
-		void validate() const {
-			if (!std::isfinite(data_.kappa) || data_.kappa < 0.0) {
-				throw std::invalid_argument("HestonParams: kappa must be finite and >= 0");
-			}
-			if (!std::isfinite(data_.v_bar) || data_.v_bar < 0.0) {
-				throw std::invalid_argument("HestonParams: v_bar must be finite and >= 0");
-			}
-			if (!std::isfinite(data_.gamma) || data_.gamma < 0.0) {
-				throw std::invalid_argument("HestonParams: gamma must be finite and >= 0");
-			}
-			if (!std::isfinite(data_.v0) || data_.v0 < 0.0) {
-				throw std::invalid_argument("HestonParams: v0 must be finite and >= 0");
-			}
-			if (!std::isfinite(data_.rho) || data_.rho < -1.0 || data_.rho > 1.0) {
-				throw std::invalid_argument("HestonParams: rho must be finite and in [-1, 1]");
-			}
-		}
+        void validate() const {
+            if (!std::isfinite(data_.kappa) || data_.kappa < 0.0) {
+                throw std::invalid_argument("HestonParams: kappa must be finite and >= 0");
+            }
+            if (!std::isfinite(data_.v_bar) || data_.v_bar < 0.0) {
+                throw std::invalid_argument("HestonParams: v_bar must be finite and >= 0");
+            }
+            if (!std::isfinite(data_.gamma) || data_.gamma < 0.0) {
+                throw std::invalid_argument("HestonParams: gamma must be finite and >= 0");
+            }
+            if (!std::isfinite(data_.v0) || data_.v0 < 0.0) {
+                throw std::invalid_argument("HestonParams: v0 must be finite and >= 0");
+            }
+            if (!std::isfinite(data_.rho) || data_.rho < -1.0 || data_.rho > 1.0) {
+                throw std::invalid_argument("HestonParams: rho must be finite and in [-1, 1]");
+            }
+        }
 
-	public:
+    public:
 
-		explicit HestonParams(HestonParamsInput in) : data_(in) {
-			validate();
-		}
+        //Poziom tolerancji dla gammy na tyle bliskiej zera, że wariancja będzie traktowana jak deterministyczna
 
-		//Dane przeszły kontrole to dajemy dostęp do odczytu
+        static constexpr double kMinGamma = 1e-6;
 
-		[[nodiscard]] double kappa() const noexcept { return data_.kappa; }
-		[[nodiscard]] double v_bar() const noexcept { return data_.v_bar; }
-		[[nodiscard]] double gamma() const noexcept { return data_.gamma; }
-		[[nodiscard]] double rho() const noexcept { return data_.rho; }
-		[[nodiscard]] double v0() const noexcept { return data_.v0; }
+        explicit HestonParams(HestonParamsInput in) : data_(in) {
+            validate();
+        }
 
-		[[nodiscard]] HestonParamsInput to_input() const noexcept { return data_; }
+        //Dane przeszły kontrole to dajemy dostęp do odczytu
 
+        [[nodiscard]] double kappa() const noexcept { return data_.kappa; }
+        [[nodiscard]] double v_bar() const noexcept { return data_.v_bar; }
+        [[nodiscard]] double gamma() const noexcept { return data_.gamma; }
+        [[nodiscard]] double rho() const noexcept { return data_.rho; }
+        [[nodiscard]] double v0() const noexcept { return data_.v0; }
 
-		//Poziom tolerancji dla gammy na tyle bliskiej zera, że wariancja będzie traktowana jak deterministyczna
+        [[nodiscard]] HestonParamsInput to_input() const noexcept { return data_; }
 
-		static constexpr double kMinGamma = 1e-6;
+        //Mimo, że przy deklaracji zmiennych zakomentowałem gamme większą od 0 to prawda jest taka, że dla gammy równej zero, lub w praktyce odpowiednio bliskiej 0 na ustalonym progu, o ile nie jest to model Hestona to bez większych kosztów możemy to obliczyć, ponieważ jest to wtedy proste równanie zwyczajne. Dlatego nie odrzucam takiej gammy przy weryfikacji poprawności zmiennych
 
-		//Mimo, że przy deklaracji zmiennych zakomentowałem gamme większą od 0 to prawda jest taka, że dla gammy równej zero o ile nie jest to model Hestona to bez większych kosztów możemy to obliczyć, ponieważ jest to wtedy proste równanie zwyczajne. Dlatego nie odrzucam takiej gammy przy weryfikacji poprawnosci zmiennych
+        [[nodiscard]] bool is_deterministic_variance() const noexcept {
+            return data_.gamma < kMinGamma;
+        }
 
-		[[nodiscard]] bool is_deterministic_variance() const noexcept {
-			return data_.gamma < kMinGamma;
-		}
+        //Do zagwarantowania ścisłej dodatniości procesu CIR, który jest składową modelu Hestona potrzebne jest spełnienie warunku Fellera: 2 * kappa * v_bar >= gamma^2, warto zaznaczyć, że wynik jest diagnostyczny, ponieważ dokładnie na granicy może zależeć od przybliżeń,
 
-		//Do zagwarantowania ścisłej dodatniości procesu CIR, który jest składową modelu Hestona potrzebne jest spełnienie warunku Fellera: 2 \kappa \bar(v) >= \gamma^2, warto zaznaczyć, że wynik jest diagnostyczny, ponieważ dokładnie na granicy może zależeć od przybliżeń,
+        [[nodiscard]] bool feller_condition() const noexcept {
+            return 2.0 * data_.kappa * data_.v_bar >= data_.gamma * data_.gamma;
+        }
 
-		[[nodiscard]] bool feller_condition() const noexcept {
-			return 2.0 * data_.kappa * data_.v_bar >= data_.gamma * data_.gamma;
-		}
+        //Proces CIR można związać dystrybuantą z niecentralnym rozkładem chi-kwadratu a ilość stopni swobody jest wyrażana wzorem 4 * kappa * v_bar / gamma^2, dla wariancji deterministycznej nie zachodzi
 
-		//Proces CIR można związać dystrybuantą z niecentralnym rozkładem chi-kwadratu a ilość stopni swobody jest wyrażana wzorem 4 \kappa \bar(v) / \gamma^2, dla gammy deterministycznej nie zachodzi
+        [[nodiscard]] std::optional<double> cir_dof() const noexcept {
+            if (is_deterministic_variance()) {
+                return std::nullopt;
+            }
+            return (4.0 * data_.kappa * data_.v_bar) / (data_.gamma * data_.gamma);
+        }
 
-		[[nodiscard]] std::optional<double> cir_dof() const noexcept {
-			if (is_deterministic_variance()) {
-				return std::nullopt;
-			}
-			return (4.0 * data_.kappa * data_.v_bar) / (data_.gamma * data_.gamma);
-		}
+        //Wielokrotnie później używana całka z exp(-kappa * s) po s od 0 do t. Dla kappa = 0 dzieliłbym przez zero, a wynik to po prostu t. Dla bardzo małej kappy zaokrąglenia mogłyby dać wynik minimalnie większy od t, stąd min
 
-		//Wielokrotnie później używana całka z exp(-kappa * s) po s od 0 do t. Dla kappa = 0 dzieliłbym przez zero, a wynik to po prostu t. Dla bardzo małej kappy zaokrąglenia mogłyby dać wynik minimalnie większy od t, stąd min
+        [[nodiscard]] double integrated_decay(double t) const noexcept {
+            return (data_.kappa > 0.0) ? std::min(-std::expm1(-data_.kappa * t) / data_.kappa, t) : t;
+        }
 
-		[[nodiscard]] double integrated_decay(double t) const noexcept {
-			return (data_.kappa > 0.0) ? std::min(-std::expm1(-data_.kappa * t) / data_.kappa, t) : t;
-		}
+    };
 
+    // Struktura początkowa rynku
 
-	};
+    struct MarketParamsInput {
+        double s0{};    // cena początkowa instrumentu > 0
+        double r{};     // stopa wolna od ryzyka
+        double q{};  // ciągła stopa dywidendy
+    };
 
-	// Struktura początkowa rynku
+    class MarketParams {
 
-	struct MarketParamsInput {
-		double s0{};    // cena początkowa instrumentu > 0
-		double r{};     // stopa wolna od ryzyka
-		double q{ 0.0 };  // ciągła stopa dywidendy
-	};
+        //Sprawdzenie poprawności danych parametrów, implementuje w ten sposób by nigdzie na pewno nie dało się działać z niepoprawnymi danymi
 
-	class MarketParams {
+    private:
+        MarketParamsInput data_;
 
-		//Sprawdzenie poprawności danych parametrów, implementuje w ten sposób by nigdzie na pewno nie dało się działać z niepoprawnymi danymi
+        void validate() const {
+            if (!std::isfinite(data_.s0) || data_.s0 <= 0.0) {
+                throw std::invalid_argument("MarketParams: s0 must be finite and > 0");
+            }
+            if (!std::isfinite(data_.r)) {
+                throw std::invalid_argument("MarketParams: r must be finite");
+            }
+            if (!std::isfinite(data_.q)) {
+                throw std::invalid_argument("MarketParams: q must be finite");
+            }
+        }
 
-	private:
-		MarketParamsInput data_;
+    public:
+        explicit MarketParams(MarketParamsInput in) : data_(in) {
+            validate();
+        }
 
-		void validate() const {
-			if (!std::isfinite(data_.s0) || data_.s0 <= 0.0) {
-				throw std::invalid_argument("MarketParams: s0 must be finite and > 0");
-			}
-			if (!std::isfinite(data_.r)) {
-				throw std::invalid_argument("MarketParams: r must be finite");
-			}
-			if (!std::isfinite(data_.q)) {
-				throw std::invalid_argument("MarketParams: q must be finite");
-			}
-		}
+        //Dane przeszły kontrole to dajemy dostęp do odczytu
 
-	public:
-		explicit MarketParams(MarketParamsInput in) : data_(in) {
-			validate();
-		}
+        [[nodiscard]] double s0() const noexcept { return data_.s0; }
+        [[nodiscard]] double r() const noexcept { return data_.r; }
+        [[nodiscard]] double q() const noexcept { return data_.q; }
 
-		//Dane przeszły kontrole to dajemy dostęp do odczytu
+        [[nodiscard]] MarketParamsInput to_input() const noexcept { return data_; }
+    };
 
-		[[nodiscard]] double s0() const noexcept { return data_.s0; }
-		[[nodiscard]] double r() const noexcept { return data_.r; }
-		[[nodiscard]] double q() const noexcept { return data_.q; }
+    //Struktura opcji, rozważane są opcje Europejskie jedynie
 
-		[[nodiscard]] MarketParamsInput to_input() const noexcept { return data_; }
-	};
+    struct OptionSpecInput {
+        double strike{};    //cena wykonania
+        double maturity{};  //czas do wygaśnięcia opcji w latach
+        OptionType type{ OptionType::Call };
+    };
 
-	//Struktura opcji, rozważane są opcje Europejskie jedynie
+    class OptionSpec {
 
-	struct OptionSpecInput {
-		double strike{};    //cena wykonania
-		double maturity{};  //czas do osiągniecia dojrzałości
-		OptionType type{ OptionType::Call };
-	};
+        //Sprawdzenie poprawności danych parametrów, implementuje w ten sposób by nigdzie na pewno nie dało się działać z niepoprawnymi danymi
 
-	class OptionSpec {
+    private:
+        OptionSpecInput data_;
 
-		//Sprawdzenie poprawności danych parametrów, implementuje w ten sposób by nigdzie na pewno nie dało się działać z niepoprawnymi danymi
+        void validate() const {
+            if (!std::isfinite(data_.strike) || data_.strike <= 0.0) {
+                throw std::invalid_argument("OptionSpec: strike must be finite and > 0");
+            }
+            if (!std::isfinite(data_.maturity) || data_.maturity <= 0.0) {
+                throw std::invalid_argument("OptionSpec: maturity must be finite and > 0");
+            }
+        }
 
-	private:
-		OptionSpecInput data_;
+    public:
+        explicit OptionSpec(OptionSpecInput in) : data_(in) {
+            validate();
+        }
 
-		void validate() const {
-			if (!std::isfinite(data_.strike) || data_.strike <= 0.0) {
-				throw std::invalid_argument("OptionSpec: strike must be finite and > 0");
-			}
-			if (!std::isfinite(data_.maturity) || data_.maturity <= 0.0) {
-				throw std::invalid_argument("OptionSpec: maturity must be finite and > 0");
-			}
-		}
+        //Dane przeszły kontrole to dajemy dostęp do odczytu
 
-	public:
-		explicit OptionSpec(OptionSpecInput in) : data_(in) {
-			validate();
-		}
+        [[nodiscard]] double strike() const noexcept { return data_.strike; }
+        [[nodiscard]] double maturity() const noexcept { return data_.maturity; }
+        [[nodiscard]] OptionType type() const noexcept { return data_.type; }
+        [[nodiscard]] OptionSpecInput to_input() const noexcept { return data_; }
 
-		//Dane przeszły kontrole to dajemy dostęp do odczytu
+        //Wzory dla call i put różnią się tylko znakiem
 
-		[[nodiscard]] double strike() const noexcept { return data_.strike; }
-		[[nodiscard]] double maturity() const noexcept { return data_.maturity; }
-		[[nodiscard]] OptionType type() const noexcept { return data_.type; }
-		[[nodiscard]] OptionSpecInput to_input() const noexcept { return data_; }
+        [[nodiscard]] double sign() const noexcept { return (data_.type == OptionType::Call) ? 1.0 : -1.0; }
 
-		//Wzory dla call i put różnią się tylko znakiem
+        //Wypłata opcji, gdy cena instrumentu w chwili T wynosi spot. Kolejność w max jest ważna, bo NaN na pierwszym miejscu przechodzi do wyniku, a na drugim zamieniłby się w zero
 
-		[[nodiscard]] double sign() const noexcept { return (data_.type == OptionType::Call) ? 1.0 : -1.0; }
+        [[nodiscard]] double payoff(double spot) const noexcept {
+            return std::max(sign() * (spot - data_.strike), 0.0);
+        }
 
-		//Wypłata opcji, gdy cena instrumentu w chwili T wynosi spot. Kolejność w max jest ważna, bo NaN na pierwszym miejscu przechodzi do wyniku, a na drugim zamieniłby się w zero
+    };
 
-		[[nodiscard]] double payoff(double spot) const noexcept {
-			return std::max(sign() * (spot - data_.strike), 0.0);
-		}
+    //Struktura wyników Monte Carlo
 
-	};
+    struct McResult {
+        double price{};             //Wyliczona symulacjami cena opcji
+        double std_error{};         //Bład standardowy estymacji Monte Carlo
+        std::size_t num_paths{};
 
-	//Struktura wyników Monte Carlo
+        //Chcemy, żeby poza wartością otrzymywać przedział ufności na poziomie 95%, stała to \Phi^{-1}(0.975), gdzie \Phi to dystrybuanta rozkładu normalnego
 
-	struct McResult {
-		double price{};             //Wyliczona symulacjami cena opcji
-		double std_error{};         //Odchylenie standardowe estymacji Monte Carlo
-		std::size_t num_paths{};
-
-		//Chcemy, żeby poza wartością otrzymwyać przedział ufności na poziomie 95%, stała to \Phi^{-1}(0.975), gdzie \Phi to dystrybuanta rozkładu normalnego
-
-		[[nodiscard]] constexpr double ci95_half_width() const noexcept {
-			return 1.959963984540054 * std_error;
-		}
-	};
+        [[nodiscard]] constexpr double ci95_half_width() const noexcept {
+            return 1.959963984540054 * std_error;
+        }
+    };
 
 }

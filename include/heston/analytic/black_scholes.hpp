@@ -9,7 +9,6 @@
 
 namespace heston {
 
-
     //Cena opcji europejskiej w modelu Blacka-Scholesa z ciągłą stopą dywidendy q
 
     [[nodiscard]] inline double black_scholes_price(
@@ -18,7 +17,7 @@ namespace heston {
         double volatility
     ) {
         if (!std::isfinite(volatility) || volatility < 0.0) {
-            throw std::invalid_argument("Black-Scholes volatility must be finite and >= 0");
+            throw std::invalid_argument("black_scholes_price: volatility must be finite and >= 0");
         }
 
         //Zdyskontowane czyli cena instrumentu S0 * exp(-qT) i cena wykonania K * exp(-rT)

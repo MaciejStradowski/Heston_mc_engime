@@ -30,7 +30,7 @@ namespace heston {
 
             const auto dof = model.cir_dof();
             if (!dof) {
-                throw std::invalid_argument("AesStepper: gamma is too close to 0");
+                throw std::invalid_argument("AesStepper: gamma must be >= 1e-6");
             }
 
             const double kappa = model.kappa();

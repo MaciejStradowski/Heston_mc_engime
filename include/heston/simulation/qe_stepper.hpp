@@ -24,7 +24,7 @@ namespace heston {
         double variance_slope_;
         double variance_const_;
         double drift_;
-        double k0_;
+        double k0_uncorrected_;
         double k1_;
         double k2_;
         double k3_;
@@ -37,7 +37,7 @@ namespace heston {
             //Tak samo jak w AES dzielę przez gamma, więc nie może ona być zerem
 
             if (model.is_deterministic_variance()) {
-                throw std::invalid_argument("QeStepper: gamma is too close to 0");
+                throw std::invalid_argument("QeStepper: gamma must be >= 1e-6");
             }
             
             const double kappa = model.kappa();
@@ -53,7 +53,7 @@ namespace heston {
             variance_const_ = 0.5 * v_bar_ * gamma * gamma * kappa * integrated_decay * integrated_decay;
 
             drift_ = (market.r() - market.q()) * dt;
-            k0_ = -rho * kappa * v_bar_ * dt / gamma;
+            k0_uncorrected_ = -rho * kappa * v_bar_ * dt / gamma;
             k1_ = 0.5 * dt * (kappa * rho / gamma - 0.5) - rho / gamma;
             k2_ = 0.5 * dt * (kappa * rho / gamma - 0.5) + rho / gamma;
             k3_ = 0.5 * dt * (1.0 - rho * rho);
@@ -84,7 +84,7 @@ namespace heston {
                     const double denominator = 1.0 - 2.0 * a_coeff_ * a;
                     k0 = (denominator > 0.0)
                         ? k0 - a_coeff_ * b2 * a / denominator + 0.5 * std::log(denominator)
-                        : k0_;
+                        : k0_uncorrected_;
                 }
                 else {
                     const double p = (psi - 1.0) / (psi + 1.0);
@@ -94,7 +94,7 @@ namespace heston {
 
                     k0 = (a_coeff_ < beta)
                         ? k0 - std::log(p + beta * (1.0 - p) / (beta - a_coeff_))
-                        : k0_;
+                        : k0_uncorrected_;
                 }
             }
 

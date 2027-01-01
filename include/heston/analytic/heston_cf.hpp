@@ -9,7 +9,7 @@ namespace heston {
 
     namespace detail {
 
-        //Logarytm wykorzystujemy zespolony, ponieważ biblioteka standardowa ma tylko dla rzeczywistych, a zwykły log traci dokładność gdy jest blisko zera
+        //Logarytm wykorzystujemy zespolony log1p, poniewaz standardowy zawodzi przy zerze
 
         [[nodiscard]] inline std::complex<double> complex_log1p(std::complex<double> z) noexcept {
             const double x = z.real();
@@ -25,7 +25,7 @@ namespace heston {
 
     [[nodiscard]] inline double integrated_variance(const HestonParams& model, double maturity) {
         if (!std::isfinite(maturity) || maturity <= 0.0) {
-            throw std::invalid_argument("Integrated variance maturity must be finite and > 0");
+            throw std::invalid_argument("integrated_variance: maturity must be finite and > 0");
         }
 
         //Wpływ v0 wygasa w tempie kappa, a jego miejsce zajmuje v_bar
@@ -45,7 +45,7 @@ namespace heston {
         using Complex = std::complex<double>;
 
         if (!std::isfinite(maturity) || maturity <= 0.0) {
-            throw std::invalid_argument("Characteristic function maturity must be finite and > 0");
+            throw std::invalid_argument("heston_char_function: maturity must be finite and > 0");
         }
 
         //Z definicji E[exp(0)] = 1, sprawdzam to osobno, bo dla kappa = 0 wzór ogólny dałby tutaj 0 / 0

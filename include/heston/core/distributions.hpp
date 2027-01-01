@@ -145,9 +145,9 @@ namespace heston {
         //Algorytm PTRS Hörmanna dla Poissona przy lambda >= 10 (czas O(1))
 
         [[nodiscard]] inline std::uint64_t sample_poisson_ptrs(Xoshiro256pp& rng, double lambda) noexcept {
-            const double slam = std::sqrt(lambda);
-            const double log_lam = std::log(lambda);
-            const double b = 0.931 + 2.53 * slam;
+            const double sqrt_lambda = std::sqrt(lambda);
+            const double log_lambda = std::log(lambda);
+            const double b = 0.931 + 2.53 * sqrt_lambda;
             const double a = -0.059 + 0.02483 * b;
             const double inv_alpha = 1.1239 + 1.1328 / (b - 3.4);
             const double log_inv_alpha = std::log(inv_alpha);
@@ -166,7 +166,7 @@ namespace heston {
                     continue;
                 }
                 if (std::log(v) + log_inv_alpha - std::log(a / (us * us) + b)
-                    <= -lambda + k_real * log_lam - std::lgamma(k_real + 1.0)) {
+                    <= -lambda + k_real * log_lambda - std::lgamma(k_real + 1.0)) {
                     return static_cast<std::uint64_t>(k_real);
                 }
             }
@@ -176,7 +176,7 @@ namespace heston {
 
         [[nodiscard]] inline double sample_gamma_unit(Xoshiro256pp& rng, double alpha) noexcept {
 
-            //Przypadek rozkładu wykładniczego Exp(1)
+            //Przypadki rozkładu wykładniczego EXP(1/2) i Exp(1)
 
             if (alpha == 0.5) {
                 const double z = normal_inv_cdf_unchecked(sample_uniform_01(rng));
@@ -229,7 +229,7 @@ namespace heston {
 
     [[nodiscard]] inline double normal_inv_cdf(double p) {
         if (!std::isfinite(p) || p <= 0.0 || p >= 1.0) {
-            throw std::invalid_argument("Probability p for normal_inv_cdf must be finite and in (0, 1)");
+            throw std::invalid_argument("normal_inv_cdf: p must be in (0, 1)");
         }
         return detail::normal_inv_cdf_unchecked(p);
     }
@@ -248,7 +248,7 @@ namespace heston {
 
         constexpr double kMaxLambda = 1e13;
         if (!std::isfinite(lambda) || lambda < 0.0 || lambda > kMaxLambda) {
-            throw std::invalid_argument("Poisson lambda must be finite and in [0, 1e13]");
+            throw std::invalid_argument("sample_poisson: lambda must be in [0, 1e13]");
         }
         if (lambda == 0.0) {
             return 0ULL;
@@ -263,7 +263,7 @@ namespace heston {
 
     [[nodiscard]] inline double sample_chi_squared(Xoshiro256pp& rng, double dof) {
         if (!std::isfinite(dof) || dof < 0.0) {
-            throw std::invalid_argument("Chi-squared dof must be finite and >= 0");
+            throw std::invalid_argument("sample_chi_squared: dof must be finite and >= 0");
         }
         if (dof == 0.0) {
             return 0.0;
@@ -271,7 +271,7 @@ namespace heston {
         return 2.0 * detail::sample_gamma_unit(rng, 0.5 * dof);
     }
 
-    //Niewycentrowany rozkład Chi-Kwadrat dla dowolnych rzeczywistych stopni swobody
+    //Niecentralnym rozkład Chi-Kwadrat dla dowolnych rzeczywistych stopni swobody
 
     [[nodiscard]] inline double sample_noncentral_chi_squared(
         Xoshiro256pp& rng,
@@ -279,10 +279,10 @@ namespace heston {
         double noncentrality
     ) {
         if (!std::isfinite(dof) || dof < 0.0) {
-            throw std::invalid_argument("Non-central chi-squared dof must be finite and >= 0");
+            throw std::invalid_argument("sample_noncentral_chi_squared: dof must be finite and >= 0");
         }
         if (!std::isfinite(noncentrality) || noncentrality < 0.0) {
-            throw std::invalid_argument("Non-central chi-squared noncentrality must be finite and >= 0");
+            throw std::invalid_argument("sample_noncentral_chi_squared: noncentrality must be finite and >= 0");
         }
         if (noncentrality == 0.0) {
             return sample_chi_squared(rng, dof);

@@ -5,7 +5,7 @@
 #include <stdexcept>
 
 #include "heston/analytic/black_scholes.hpp"
-#include "heston/analytic/cos_pricer.hpp"
+#include "heston/analytic/heston_cos_pricer.hpp"
 
 using Catch::Matchers::WithinAbs;
 

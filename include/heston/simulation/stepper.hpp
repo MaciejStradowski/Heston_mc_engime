@@ -20,8 +20,9 @@ namespace heston {
 
     template <typename T>
     concept HestonStepper = requires(const T & stepper, PathState & state, Xoshiro256pp & rng) {
-        { stepper.step(state, rng) } -> std::same_as<void>;
-    }&& std::constructible_from<T, const HestonParams&, const MarketParams&, double>;
+        requires std::constructible_from<T, const HestonParams&, const MarketParams&, double>;
+    { stepper.step(state, rng) } -> std::same_as<void>;
+    };
 
     namespace detail {
 

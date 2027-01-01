@@ -35,10 +35,10 @@ namespace heston {
         double range_width = 30.0
     ) {
         if (num_terms == 0) {
-            throw std::invalid_argument("COS number of terms must be > 0");
+            throw std::invalid_argument("heston_cos_price: num_terms must be > 0");
         }
         if (!std::isfinite(range_width) || range_width <= 0.0) {
-            throw std::invalid_argument("COS range width must be finite and > 0");
+            throw std::invalid_argument("heston_cos_price: range_width must be finite and > 0");
         }
 
         const double maturity = option.maturity();

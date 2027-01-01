@@ -8,9 +8,9 @@
 
 #include "heston/simulation/milstein_stepper.hpp"
 #include "heston/analytic/black_scholes.hpp"
-#include "heston/analytic/cos_pricer.hpp"
+#include "heston/analytic/heston_cos_pricer.hpp"
 #include "heston/simulation/euler_stepper.hpp"
-#include "heston/simulation/mc_pricer.hpp"
+#include "heston/simulation/heston_mc_pricer.hpp"
 #include "heston/simulation/aes_stepper.hpp"
 #include "heston/simulation/qe_stepper.hpp"
 
@@ -51,7 +51,7 @@ TEST_CASE("Euler: matches Black-Scholes for constant variance", "[simulation]") 
 
     for (const auto type : { heston::OptionType::Call, heston::OptionType::Put }) {
         const heston::OptionSpec option({ .strike = 105.0, .maturity = 1.0, .type = type });
-        const auto result = heston::mc_european_price<heston::EulerStepper>(model, market, option, 4, 100'000, 2026);
+        const auto result = heston::heston_mc_price<heston::EulerStepper>(model, market, option, 4, 100'000, 2026);
         const double expected = heston::black_scholes_price(market, option, 0.2);
         CAPTURE(result.price, result.std_error, expected);
         REQUIRE(result.num_paths == 100'000);
@@ -69,7 +69,7 @@ TEST_CASE("Euler: matches COS in the mild regime", "[simulation]") {
 
     for (const double strike : { 80.0, 100.0, 130.0 }) {
         const heston::OptionSpec option({ .strike = strike, .maturity = 1.0 });
-        const auto result = heston::mc_european_price<heston::EulerStepper>(mild, market, option, 32, 40'000, 7);
+        const auto result = heston::heston_mc_price<heston::EulerStepper>(mild, market, option, 32, 40'000, 7);
         const double expected = heston::heston_cos_price(mild, market, option);
         CAPTURE(strike, result.price, result.std_error, expected);
         REQUIRE_THAT(result.price, WithinAbs(expected, 4.0 * result.std_error));
@@ -87,8 +87,8 @@ TEST_CASE("Euler: discretization bias in the Andersen stress test", "[simulation
     const heston::OptionSpec option({ .strike = 100.0, .maturity = 10.0 });
     const double expected = heston::heston_cos_price(andersen, market, option);
 
-    const auto coarse = heston::mc_european_price<heston::EulerStepper>(andersen, market, option, 10, 20'000, 11);
-    const auto fine = heston::mc_european_price<heston::EulerStepper>(andersen, market, option, 80, 20'000, 11);
+    const auto coarse = heston::heston_mc_price<heston::EulerStepper>(andersen, market, option, 10, 20'000, 11);
+    const auto fine = heston::heston_mc_price<heston::EulerStepper>(andersen, market, option, 80, 20'000, 11);
     const double coarse_bias = coarse.price - expected;
     const double fine_bias = fine.price - expected;
 
@@ -137,9 +137,9 @@ TEST_CASE("Monte Carlo: reproducibility and validation", "[simulation]") {
 
     //To samo ziarno musi dać dokładnie ten sam wynik, a inne ziarno inny
 
-    const auto first = heston::mc_european_price<heston::EulerStepper>(model, market, option, 10, 1'000, 1);
-    const auto second = heston::mc_european_price<heston::EulerStepper>(model, market, option, 10, 1'000, 1);
-    const auto other = heston::mc_european_price<heston::EulerStepper>(model, market, option, 10, 1'000, 2);
+    const auto first = heston::heston_mc_price<heston::EulerStepper>(model, market, option, 10, 1'000, 1);
+    const auto second = heston::heston_mc_price<heston::EulerStepper>(model, market, option, 10, 1'000, 1);
+    const auto other = heston::heston_mc_price<heston::EulerStepper>(model, market, option, 10, 1'000, 2);
     REQUIRE(first.price == second.price);
     REQUIRE(first.std_error == second.std_error);
     REQUIRE(first.price != other.price);
@@ -148,8 +148,8 @@ TEST_CASE("Monte Carlo: reproducibility and validation", "[simulation]") {
     REQUIRE_THROWS_AS(heston::EulerStepper(model, market, 0.0), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::EulerStepper(model, market, -0.1), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::EulerStepper(model, market, nan), std::invalid_argument);
-    REQUIRE_THROWS_AS(heston::mc_european_price<heston::EulerStepper>(model, market, option, 0, 1'000, 1), std::invalid_argument);
-    REQUIRE_THROWS_AS(heston::mc_european_price<heston::EulerStepper>(model, market, option, 10, 1, 1), std::invalid_argument);
+    REQUIRE_THROWS_AS(heston::heston_mc_price<heston::EulerStepper>(model, market, option, 0, 1'000, 1), std::invalid_argument);
+    REQUIRE_THROWS_AS(heston::heston_mc_price<heston::EulerStepper>(model, market, option, 10, 1, 1), std::invalid_argument);
 }
 
 TEST_CASE("Milstein: single step differs from Euler only by the correction", "[simulation]") {
@@ -190,7 +190,7 @@ TEST_CASE("Milstein: matches COS in the mild regime", "[simulation]") {
 
     for (const double strike : { 80.0, 100.0, 130.0 }) {
         const heston::OptionSpec option({ .strike = strike, .maturity = 1.0 });
-        const auto result = heston::mc_european_price<heston::MilsteinStepper>(mild, market, option, 32, 40'000, 7);
+        const auto result = heston::heston_mc_price<heston::MilsteinStepper>(mild, market, option, 32, 40'000, 7);
         const double expected = heston::heston_cos_price(mild, market, option);
         CAPTURE(strike, result.price, result.std_error, expected);
         REQUIRE_THAT(result.price, WithinAbs(expected, 4.0 * result.std_error));
@@ -205,8 +205,8 @@ TEST_CASE("Milstein: smaller bias than Euler in the Andersen stress test", "[sim
     const heston::OptionSpec option({ .strike = 100.0, .maturity = 10.0 });
     const double expected = heston::heston_cos_price(andersen, market, option);
 
-    const auto euler = heston::mc_european_price<heston::EulerStepper>(andersen, market, option, 40, 20'000, 11);
-    const auto milstein = heston::mc_european_price<heston::MilsteinStepper>(andersen, market, option, 40, 20'000, 11);
+    const auto euler = heston::heston_mc_price<heston::EulerStepper>(andersen, market, option, 40, 20'000, 11);
+    const auto milstein = heston::heston_mc_price<heston::MilsteinStepper>(andersen, market, option, 40, 20'000, 11);
     const double euler_bias = euler.price - expected;
     const double milstein_bias = milstein.price - expected;
 
@@ -294,7 +294,7 @@ TEST_CASE("AES: matches COS in the mild regime", "[simulation]") {
 
     for (const double strike : { 80.0, 100.0, 130.0 }) {
         const heston::OptionSpec option({ .strike = strike, .maturity = 1.0 });
-        const auto result = heston::mc_european_price<heston::AesStepper>(mild, market, option, 32, 40'000, 7);
+        const auto result = heston::heston_mc_price<heston::AesStepper>(mild, market, option, 32, 40'000, 7);
         const double expected = heston::heston_cos_price(mild, market, option);
         CAPTURE(strike, result.price, result.std_error, expected);
         REQUIRE_THAT(result.price, WithinAbs(expected, 4.0 * result.std_error));
@@ -309,8 +309,8 @@ TEST_CASE("AES: smaller bias than Euler in the Andersen stress test", "[simulati
     const heston::OptionSpec option({ .strike = 100.0, .maturity = 10.0 });
     const double expected = heston::heston_cos_price(andersen, market, option);
 
-    const auto euler = heston::mc_european_price<heston::EulerStepper>(andersen, market, option, 40, 20'000, 11);
-    const auto aes = heston::mc_european_price<heston::AesStepper>(andersen, market, option, 40, 20'000, 11);
+    const auto euler = heston::heston_mc_price<heston::EulerStepper>(andersen, market, option, 40, 20'000, 11);
+    const auto aes = heston::heston_mc_price<heston::AesStepper>(andersen, market, option, 40, 20'000, 11);
     const double euler_bias = euler.price - expected;
     const double aes_bias = aes.price - expected;
 
@@ -414,7 +414,7 @@ TEST_CASE("QE-M: matches COS in the mild regime", "[simulation]") {
 
     for (const double strike : { 80.0, 100.0, 130.0 }) {
         const heston::OptionSpec option({ .strike = strike, .maturity = 1.0 });
-        const auto result = heston::mc_european_price<heston::QeStepper>(mild, market, option, 32, 40'000, 7);
+        const auto result = heston::heston_mc_price<heston::QeStepper>(mild, market, option, 32, 40'000, 7);
         const double expected = heston::heston_cos_price(mild, market, option);
         CAPTURE(strike, result.price, result.std_error, expected);
         REQUIRE_THAT(result.price, WithinAbs(expected, 4.0 * result.std_error));
@@ -431,7 +431,7 @@ TEST_CASE("QE-M: matches COS in the Andersen stress test", "[simulation]") {
 
     for (const double strike : { 100.0, 140.0 }) {
         const heston::OptionSpec option({ .strike = strike, .maturity = 10.0 });
-        const auto result = heston::mc_european_price<heston::QeStepper>(andersen, market, option, 40, 40'000, 11);
+        const auto result = heston::heston_mc_price<heston::QeStepper>(andersen, market, option, 40, 40'000, 11);
         const double expected = heston::heston_cos_price(andersen, market, option);
         CAPTURE(strike, result.price, result.std_error, expected);
         REQUIRE_THAT(result.price, WithinAbs(expected, 4.0 * result.std_error));
@@ -498,8 +498,8 @@ TEST_CASE("AES and QE-M: small gamma and v0 different from v_bar", "[simulation]
             .kappa = 2.0, .v_bar = 0.04, .gamma = gamma, .rho = -0.7, .v0 = 0.09
             });
         const double expected = heston::heston_cos_price(model, market, option);
-        const auto aes = heston::mc_european_price<heston::AesStepper>(model, market, option, 16, 40'000, 7);
-        const auto qe = heston::mc_european_price<heston::QeStepper>(model, market, option, 16, 40'000, 7);
+        const auto aes = heston::heston_mc_price<heston::AesStepper>(model, market, option, 16, 40'000, 7);
+        const auto qe = heston::heston_mc_price<heston::QeStepper>(model, market, option, 16, 40'000, 7);
         CAPTURE(gamma, expected, aes.price, qe.price);
         REQUIRE_THAT(aes.price, WithinAbs(expected, 4.0 * aes.std_error));
         REQUIRE_THAT(qe.price, WithinAbs(expected, 4.0 * qe.std_error));
