@@ -86,4 +86,15 @@ if(HESTON_BUILD_BENCHMARKS)
         heston_core
         benchmark::benchmark_main
     )
+
+    find_package(Threads REQUIRED)
+
+    add_executable(heston_convergence
+        benchmarks/convergence.cpp
+    )
+
+    target_link_libraries(heston_convergence PRIVATE
+        heston_core
+        Threads::Threads
+    )
 endif()

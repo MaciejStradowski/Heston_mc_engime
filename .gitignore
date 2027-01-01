@@ -18,3 +18,8 @@ CMakeUserPresets.json
 *.dll
 *.a
 *.so
+
+# Pliki robocze LaTeX-a
+docs/*.aux
+docs/*.log
+docs/*.pdf

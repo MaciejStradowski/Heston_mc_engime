@@ -1,0 +1,128 @@
+% Wykresy porównujące schematy, rysowane z plików CSV zapisanych przez convergence. Każdy jest na osobnej stronie
+
+\documentclass[tikz,border=8pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[sfdefault,lining]{FiraSans}
+\usepackage{pgfplots,pgfplotstable}
+\usetikzlibrary{calc}
+\usepgfplotslibrary{groupplots}
+\pgfplotsset{compat=1.18}
+
+% Bez białego tła napisy byłyby niewidoczne w ciemnym motywie GitHuba
+
+\pagecolor{white}
+
+% Kolory z palety Okabe-Ito, rozróżnialnej także przy zaburzeniach widzenia barw
+
+\definecolor{euler}{HTML}{0072B2}
+\definecolor{milstein}{HTML}{D55E00}
+\definecolor{aes}{HTML}{009E73}
+\definecolor{qem}{HTML}{CC79A7}
+
+% Błąd mniejszy niż 3 SE pomijam na wykresie, bo nie da się go odróżnić od zera
+
+\pgfplotstableread[col sep=comma]{convergence_bias.csv}\biastable
+\pgfplotstableread[col sep=comma]{convergence_time.csv}\timetable
+\pgfplotstablecreatecol[create col/expr={\thisrow{cos_price} + \thisrow{bias}}]{price}{\biastable}
+\pgfplotstablecreatecol[create col/expr={abs(\thisrow{bias}) > 3*\thisrow{std_error} ? abs(\thisrow{bias}) : nan}]{visible_bias}{\biastable}
+
+\tikzset{guide/.style={black!55, dashed, line width=0.8pt}}
+\pgfplotsset{
+    every axis/.append style={
+        width=8.8cm, height=7.4cm,
+        xmode=log, log ticks with fixed point, xminorticks=false,
+        title style={font=\bfseries},
+        label style={font=\small},
+        tick label style={font=\small, /pgf/number format/assume math mode=true},
+        axis line style={black!40}, tick style={black!40}, tick align=outside, tick pos=left,
+        grid=major, major grid style={black!10},
+        unbounded coords=jump, clip mode=individual,
+        legend style={draw=none, fill=none, legend columns=-1, font=\small, /tikz/every even column/.append style={column sep=12pt}}
+    },
+    scheme/.style 2 args={#1, line width=1.1pt, mark=#2, mark options={fill=#1}},
+    % W plikach CSV każdy schemat ma 7 kolejnych wierszy, ta opcja zostawia tylko serię o numerze #1
+    series/.style={x filter/.expression={\coordindex >= 7*(#1) && \coordindex < 7*(#1) + 7 ? ln(x) : nan}}
+}
+
+% Cztery schematy na jednym panelu: #1 tabela, #2 numer pierwszej serii, #3 kolumna na osi poziomej, #4 kolumna na osi pionowej
+
+\newcommand{\schemes}[4]{
+    \addplot[scheme={euler}{*}, mark size=2.1pt, series=#2] table[x=#3, y=#4] {#1};
+    \addplot[scheme={milstein}{square*}, mark size=1.9pt, series=#2+1] table[x=#3, y=#4] {#1};
+    \addplot[scheme={aes}{triangle*}, mark size=2.7pt, series=#2+2] table[x=#3, y=#4] {#1};
+    \addplot[scheme={qem}{diamond*}, mark size=2.8pt, series=#2+3] table[x=#3, y=#4] {#1};
+}
+
+% Przerywana linia na wysokości ceny COS, #1 to wiersz tabeli
+
+\newcommand{\coslevel}[1]{
+    \pgfplotstablegetelem{#1}{cos_price}\of\biastable
+    \edef\level{\pgfplotsretval}
+    \draw[guide] ({rel axis cs:0,0}|-{axis cs:1,\level}) -- ({rel axis cs:1,0}|-{axis cs:1,\level});
+}
+
+% Szare pole poniżej 3 SE, czyli błędy, których nie widać w szumie, #1 to wiersz tabeli
+
+\newcommand{\noiseband}[1]{
+    \pgfplotstablegetelem{#1}{std_error}\of\biastable
+    \pgfmathsetmacro{\noise}{3*\pgfplotsretval}
+    \fill[black!7] ({rel axis cs:0,0}) rectangle ({rel axis cs:1,0}|-{axis cs:1,\noise});
+    \node[font=\scriptsize, black!60, anchor=south west] at (rel axis cs:0.01,0.005) {below 3 standard errors};
+}
+
+% Wspólna legenda pod oboma panelami, #1 to jej nazwa
+
+\newcommand{\sharedlegend}[1]{
+    \node[below=1.15cm] at ($(group c1r1.south)!0.5!(group c2r1.south)$) {\pgfplotslegendfromname{#1}};
+}
+
+\begin{document}
+
+% 1. Cena w zależności od liczby kroków
+
+\begin{tikzpicture}
+    \begin{groupplot}[group style={group size=2 by 1, horizontal sep=1.8cm}, xlabel={Number of time steps}]
+        \nextgroupplot[title={Mild parameters, T = 1}, ylabel={Call price}, xtick={1,2,4,8,16,32,64}, legend to name=pricelegend]
+        \schemes{\biastable}{0}{num_steps}{price}
+        \addlegendimage{guide}
+        \legend{Euler, Milstein, AES, QE-M, COS reference}
+        \coslevel{0}
+        \nextgroupplot[title={Andersen stress test, T = 10}, xtick={10,20,40,80,160,320,640}]
+        \schemes{\biastable}{4}{num_steps}{price}
+        \coslevel{28}
+    \end{groupplot}
+    \sharedlegend{pricelegend}
+\end{tikzpicture}
+
+% 2. Błąd schematu w zależności od liczby kroków
+
+\begin{tikzpicture}
+    \begin{groupplot}[group style={group size=2 by 1, horizontal sep=1.8cm}, ymode=log, xlabel={Number of time steps}]
+        \nextgroupplot[title={Mild parameters, T = 1}, ylabel={Absolute bias}, xtick={1,2,4,8,16,32,64}, ymin=0.001, ymax=1, legend to name=biaslegend]
+        \noiseband{27}
+        \schemes{\biastable}{0}{num_steps}{visible_bias}
+        \legend{Euler, Milstein, AES, QE-M}
+        \addplot[guide, domain=4:64, samples=2] {0.9/x} node[pos=0.62, above right, font=\scriptsize, black!60] {order 1};
+        \nextgroupplot[title={Andersen stress test, T = 10}, xtick={10,20,40,80,160,320,640}, ymin=0.003, ymax=10]
+        \noiseband{55}
+        \schemes{\biastable}{4}{num_steps}{visible_bias}
+        \addplot[guide, domain=40:640, samples=2] {200/x} node[pos=0.62, above right, font=\scriptsize, black!60] {order 1};
+    \end{groupplot}
+    \sharedlegend{biaslegend}
+\end{tikzpicture}
+
+% 3. Czas potrzebny do osiągnięcia zadanej dokładności
+
+\begin{tikzpicture}
+    \begin{groupplot}[group style={group size=2 by 1, horizontal sep=1.8cm}, ymode=log, xlabel={Computation time on one thread (s)}, ytick={0.02,0.03,0.05,0.1,0.2,0.3,0.5}, xtick={0.00001,0.0001,0.001,0.01,0.1,1,10}]
+        \nextgroupplot[title={Mild parameters, T = 1}, ylabel={Target RMS error}, legend to name=timelegend]
+        \schemes{\timetable}{0}{seconds}{target_error}
+        \legend{Euler, Milstein, AES, QE-M}
+        \nextgroupplot[title={Andersen stress test, T = 10}]
+        \schemes{\timetable}{4}{seconds}{target_error}
+    \end{groupplot}
+    \sharedlegend{timelegend}
+\end{tikzpicture}
+
+\end{document}
