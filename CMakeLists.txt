@@ -45,7 +45,6 @@ if(BUILD_TESTING)
     FetchContent_MakeAvailable(Catch2)
 
     add_executable(heston_tests
-        tests/test_smoke.cpp
         tests/test_types.cpp
         tests/test_rng.cpp
         tests/test_distributions.cpp
@@ -53,6 +52,11 @@ if(BUILD_TESTING)
         tests/test_heston_cf.cpp
         tests/test_heston_cos_pricer.cpp
         tests/test_heston_mc_pricer.cpp
+        tests/test_stepper.cpp
+        tests/test_euler_stepper.cpp
+        tests/test_milstein_stepper.cpp
+        tests/test_aes_stepper.cpp
+        tests/test_qe_stepper.cpp
     )
     target_link_libraries(heston_tests PRIVATE heston_core Catch2::Catch2WithMain)
 

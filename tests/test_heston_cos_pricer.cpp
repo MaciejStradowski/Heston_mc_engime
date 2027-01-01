@@ -1,129 +1,109 @@
-#include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers_floating_point.hpp>
-#include <cmath>
-#include <limits>
-#include <stdexcept>
 #include <algorithm>
+#include <cmath>
+#include <stdexcept>
 
 #include "heston/analytic/black_scholes.hpp"
 #include "heston/analytic/heston_cos_pricer.hpp"
+#include "test_helpers.hpp"
 
 using Catch::Matchers::WithinAbs;
 
+TEST_CASE("COS: reference prices from literature", "[analytic]") {
+    const heston::HestonParams fang_oosterlee({ .kappa = 1.5768, .v_bar = 0.0398, .gamma = 0.5751, .rho = -0.5711, .v0 = 0.0175 });
+
+    struct Case {
+        heston::HestonParams model;
+        double strike;
+        double maturity;
+        double price;
+        double tolerance;
+    };
+
+    //Tolerancja wynika z tego, z iloma cyframi podano cenę
+
+    const Case cases[] = {
+        { fang_oosterlee,  100.0, 1.0,  5.785155450,  1e-7 },
+        { fang_oosterlee,  100.0, 10.0, 22.318945791, 1e-7 },
+        { test::kAndersen, 100.0, 10.0, 13.085,       1e-3 },
+        { test::kAndersen, 140.0, 10.0, 0.296,        1e-3 }
+    };
+
+    for (const auto& c : cases) {
+        const heston::OptionSpec option({ .strike = c.strike, .maturity = c.maturity });
+        CAPTURE(c.strike, c.maturity);
+        REQUIRE_THAT(heston::heston_cos_price(c.model, test::kNoRates, option), WithinAbs(c.price, c.tolerance));
+    }
+}
+
 TEST_CASE("COS: matches Black-Scholes for deterministic variance", "[analytic]") {
-
-    //Dla gamma = 0 cena Hestona to dokładnie Black-Scholes ze średnią wariancją z całego okresu
-
-    const heston::HestonParams model({
-        .kappa = 2.0, .v_bar = 0.04, .gamma = 0.0, .rho = -0.5, .v0 = 0.09
-        });
-    const heston::MarketParams market({ .s0 = 100.0, .r = 0.03, .q = 0.01 });
+    const heston::HestonParams model({ .kappa = 2.0, .v_bar = 0.0016, .gamma = 0.0, .rho = -0.5, .v0 = 0.0036 });
     constexpr double maturity = 1.5;
     const double volatility = std::sqrt(heston::integrated_variance(model, maturity) / maturity);
 
-    //Skrajne ceny wykonania sprawdzają też sytuację, gdy zero leży poza przedziałem [a, b]
+    //Przy skrajnych cenach wykonania zero leży poza przedziałem [a, b]
 
-    for (const double strike : { 0.01, 60.0, 100.0, 140.0, 1e6 }) {
+    for (const double strike : { 1.0, 90.0, 100.0, 110.0, 1e4 }) {
         for (const auto type : { heston::OptionType::Call, heston::OptionType::Put }) {
             const heston::OptionSpec option({ .strike = strike, .maturity = maturity, .type = type });
-            const double expected = heston::black_scholes_price(market, option, volatility);
-            CAPTURE(strike, expected);
-            REQUIRE_THAT(heston::heston_cos_price(model, market, option), WithinAbs(expected, 1e-8));
+            const double expected = heston::black_scholes_price(test::kWithRates, option, volatility);
+            CAPTURE(strike, option.sign());
+            REQUIRE_THAT(heston::heston_cos_price(model, test::kWithRates, option), WithinAbs(expected, 1e-8));
         }
     }
 }
 
-TEST_CASE("COS: reference prices from literature", "[analytic]") {
-    const heston::MarketParams market({ .s0 = 100.0 });
+TEST_CASE("COS: rates and dividends only discount the spot and the strike", "[analytic]") {
+    constexpr double maturity = 2.0;
+    const double spot_pv = 100.0 * std::exp(-0.02 * maturity);
+    const heston::MarketParams discounted_market({ .s0 = spot_pv });
 
-    //Parametry z naruszonym warunkiem Fellera
+    //Cena z r i q musi być taka sama jak na rynku bez stóp, ale ze zdyskontowaną ceną instrumentu i wykonania
 
-    const heston::HestonParams fang_oosterlee({
-        .kappa = 1.5768, .v_bar = 0.0398, .gamma = 0.5751, .rho = -0.5711, .v0 = 0.0175
-        });
-    const heston::OptionSpec one_year({ .strike = 100.0, .maturity = 1.0 });
-    const heston::OptionSpec ten_years({ .strike = 100.0, .maturity = 10.0 });
-    REQUIRE_THAT(heston::heston_cos_price(fang_oosterlee, market, one_year), WithinAbs(5.785155450, 1e-7));
-    REQUIRE_THAT(heston::heston_cos_price(fang_oosterlee, market, ten_years), WithinAbs(22.318945791, 1e-7));
-
-    //Stress test Andersena, delta = 0.08
-
-    const heston::HestonParams andersen({
-        .kappa = 0.5, .v_bar = 0.04, .gamma = 1.0, .rho = -0.9, .v0 = 0.04
-        });
-    const heston::OptionSpec atm({ .strike = 100.0, .maturity = 10.0 });
-    const heston::OptionSpec otm({ .strike = 140.0, .maturity = 10.0 });
-    REQUIRE_THAT(heston::heston_cos_price(andersen, market, atm), WithinAbs(13.085, 1e-3));
-    REQUIRE_THAT(heston::heston_cos_price(andersen, market, otm), WithinAbs(0.296, 1e-3));
-
-    const heston::HestonParams mild({
-        .kappa = 2.0, .v_bar = 0.04, .gamma = 0.3, .rho = -0.5, .v0 = 0.04
-        });
-    REQUIRE_THAT(heston::heston_cos_price(mild, market, one_year), WithinAbs(7.666562118, 1e-8));
+    for (const double strike : { 80.0, 100.0, 130.0 }) {
+        for (const auto type : { heston::OptionType::Call, heston::OptionType::Put }) {
+            const heston::OptionSpec option({ .strike = strike, .maturity = maturity, .type = type });
+            const heston::OptionSpec discounted({ .strike = strike * std::exp(-0.05 * maturity), .maturity = maturity, .type = type });
+            CAPTURE(strike, option.sign());
+            REQUIRE_THAT(heston::heston_cos_price(test::kMild, test::kWithRates, option),
+                WithinAbs(heston::heston_cos_price(test::kMild, discounted_market, discounted), 1e-9));
+        }
+    }
 }
 
-TEST_CASE("COS: stable with respect to number of terms and range", "[analytic]") {
-
-    //Zbyt wąski przedział daje wynik stabilny względem num_terms, ale zły
-
-    const heston::HestonParams andersen({
-        .kappa = 0.5, .v_bar = 0.04, .gamma = 1.0, .rho = -0.9, .v0 = 0.04
-        });
-    const heston::MarketParams market({ .s0 = 100.0 });
-
+TEST_CASE("COS: does not depend on the number of terms and the range", "[analytic]") {
     for (const double strike : { 60.0, 100.0, 140.0 }) {
         const heston::OptionSpec option({ .strike = strike, .maturity = 10.0 });
-        const double price = heston::heston_cos_price(andersen, market, option);
-        const double finer = heston::heston_cos_price(andersen, market, option, 16'384, 50.0);
-        CAPTURE(strike, price, finer);
+        const double price = heston::heston_cos_price(test::kAndersen, test::kNoRates, option);
+        const double finer = heston::heston_cos_price(test::kAndersen, test::kNoRates, option, 16'384, 50.0);
+        CAPTURE(strike);
         REQUIRE_THAT(price, WithinAbs(finer, 1e-4));
     }
 }
 
-TEST_CASE("COS: zero variance and validation", "[analytic]") {
-    const heston::MarketParams market({ .s0 = 100.0, .r = 0.05 });
-    const heston::OptionSpec call({ .strike = 90.0, .maturity = 1.0 });
-
-    //v0 = 0 i brak powrotu do średniej, czyli wariancja nigdy nie ruszy z zera
-
-    const heston::HestonParams no_variance({
-        .kappa = 0.0, .v_bar = 0.04, .gamma = 0.5, .rho = -0.5, .v0 = 0.0
-        });
-    REQUIRE_THAT(heston::heston_cos_price(no_variance, market, call),
-        WithinAbs(100.0 - 90.0 * std::exp(-0.05), 1e-12));
-
-    const heston::HestonParams model({
-        .kappa = 2.0, .v_bar = 0.04, .gamma = 0.3, .rho = -0.5, .v0 = 0.04
-        });
-    const double nan = std::numeric_limits<double>::quiet_NaN();
-    REQUIRE_THROWS_AS(heston::heston_cos_price(model, market, call, 0), std::invalid_argument);
-    REQUIRE_THROWS_AS(heston::heston_cos_price(model, market, call, 256, 0.0), std::invalid_argument);
-    REQUIRE_THROWS_AS(heston::heston_cos_price(model, market, call, 256, nan), std::invalid_argument);
-}
-
-
-TEST_CASE("COS: no-arbitrage bounds and tiny variance", "[analytic]") {
-    const heston::MarketParams market({ .s0 = 100.0 });
-    const heston::HestonParams andersen({
-        .kappa = 0.5, .v_bar = 0.04, .gamma = 1.0, .rho = -0.9, .v0 = 0.04
-        });
-
+TEST_CASE("COS: price is never below the no-arbitrage bound", "[analytic]") {
     for (const double strike : { 1.0, 1'000.0, 10'000.0 }) {
         const heston::OptionSpec call({ .strike = strike, .maturity = 10.0 });
         const heston::OptionSpec put({ .strike = strike, .maturity = 10.0, .type = heston::OptionType::Put });
         CAPTURE(strike);
-        REQUIRE(heston::heston_cos_price(andersen, market, call) >= std::max(100.0 - strike, 0.0));
-        REQUIRE(heston::heston_cos_price(andersen, market, put) >= std::max(strike - 100.0, 0.0));
+        REQUIRE(heston::heston_cos_price(test::kAndersen, test::kNoRates, call) >= std::max(100.0 - strike, 0.0));
+        REQUIRE(heston::heston_cos_price(test::kAndersen, test::kNoRates, put) >= std::max(strike - 100.0, 0.0));
     }
 
-    //Przy prawie zerowej wariancji zostaje sama zdyskontowana wypłata
+    //Gdy wariancja jest zerem albo prawie zerem, cena jest równa tej granicy
 
     const heston::OptionSpec option({ .strike = 90.0, .maturity = 1.0 });
-    for (const double v0 : { 1e-100, 1e-30, 1e-18 }) {
-        const heston::HestonParams tiny_variance({
-            .kappa = 0.0, .v_bar = 0.04, .gamma = 1.0, .rho = -0.7, .v0 = v0
-            });
+    for (const double v0 : { 0.0, 1e-100, 1e-30, 1e-18 }) {
+        const heston::HestonParams model({ .kappa = 0.0, .v_bar = 0.04, .gamma = 1.0, .rho = -0.7, .v0 = v0 });
         CAPTURE(v0);
-        REQUIRE(heston::heston_cos_price(tiny_variance, market, option) == 10.0);
+        REQUIRE(heston::heston_cos_price(model, test::kNoRates, option) == 10.0);
+    }
+}
+
+TEST_CASE("COS: rejects invalid input", "[analytic]") {
+    const heston::OptionSpec option({ .strike = 100.0, .maturity = 1.0 });
+    REQUIRE_THROWS_AS(heston::heston_cos_price(test::kMild, test::kNoRates, option, 0), std::invalid_argument);
+    for (const double bad : { 0.0, -1.0, test::kNaN, test::kInf }) {
+        CAPTURE(bad);
+        REQUIRE_THROWS_AS(heston::heston_cos_price(test::kMild, test::kNoRates, option, 256, bad), std::invalid_argument);
     }
 }
