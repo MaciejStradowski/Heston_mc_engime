@@ -33,6 +33,12 @@ namespace heston {
     public:
         QeStepper(const HestonParams& model, const MarketParams& market, double dt) {
             detail::validate_dt(dt);
+
+            //Tak samo jak w AES dzielę przez gamma, więc nie może ona być zerem
+
+            if (model.is_deterministic_variance()) {
+                throw std::invalid_argument("QeStepper: gamma is too close to 0");
+            }
             
             const double kappa = model.kappa();
             const double gamma = model.gamma();
