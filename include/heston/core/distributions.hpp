@@ -176,7 +176,7 @@ namespace heston {
 
         [[nodiscard]] inline double sample_gamma_unit(Xoshiro256pp& rng, double alpha) noexcept {
 
-            //Przypadki rozkładu wykładniczego EXP(1/2) i Exp(1)
+            //Dla alpha = 0.5 to połowa kwadratu zmiennej N(0, 1), a dla alpha = 1 rozkład wykładniczy Exp(1)
 
             if (alpha == 0.5) {
                 const double z = normal_inv_cdf_unchecked(sample_uniform_01(rng));
@@ -259,7 +259,7 @@ namespace heston {
         return detail::sample_poisson_ptrs(rng, lambda);
     }
 
-    //Zwykły Chi-Kwadrat dla dowolnych rzeczywistych stopni swobody
+    //Zwykły rozkład chi-kwadrat dla dowolnych rzeczywistych stopni swobody
 
     [[nodiscard]] inline double sample_chi_squared(Xoshiro256pp& rng, double dof) {
         if (!std::isfinite(dof) || dof < 0.0) {
@@ -271,7 +271,7 @@ namespace heston {
         return 2.0 * detail::sample_gamma_unit(rng, 0.5 * dof);
     }
 
-    //Niecentralnym rozkład Chi-Kwadrat dla dowolnych rzeczywistych stopni swobody
+    //Niecentralny rozkład chi-kwadrat dla dowolnych rzeczywistych stopni swobody
 
     [[nodiscard]] inline double sample_noncentral_chi_squared(
         Xoshiro256pp& rng,

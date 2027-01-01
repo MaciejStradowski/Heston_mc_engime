@@ -3,6 +3,7 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <algorithm>
 
 #include "heston/analytic/black_scholes.hpp"
 #include "heston/analytic/heston_cos_pricer.hpp"

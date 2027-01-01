@@ -195,7 +195,7 @@ namespace heston {
         double std_error{};         //Bład standardowy estymacji Monte Carlo
         std::size_t num_paths{};
 
-        //Chcemy, żeby poza wartością otrzymywać przedział ufności na poziomie 95%, stała to \Phi^{-1}(0.975), gdzie \Phi to dystrybuanta rozkładu normalnego
+        //Chcemy, żeby poza wartością otrzymywać przedział ufności na poziomie 95%, stała to Phi^{-1}(0.975), gdzie Phi to dystrybuanta rozkładu normalnego
 
         [[nodiscard]] constexpr double ci95_half_width() const noexcept {
             return 1.959963984540054 * std_error;

@@ -13,7 +13,7 @@ namespace heston {
     public:
         using result_type = std::uint64_t;
 
-        explicit Xoshiro256pp(std::uint64_t seed_value = 17) noexcept {
+        explicit Xoshiro256pp(std::uint64_t seed_value) noexcept {
             seed(seed_value);
         }
 

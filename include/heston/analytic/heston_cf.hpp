@@ -9,7 +9,7 @@ namespace heston {
 
     namespace detail {
 
-        //Logarytm wykorzystujemy zespolony log1p, poniewaz standardowy zawodzi przy zerze
+        //Zespolony odpowiednik log1p, bo biblioteka standardowa ma go tylko dla liczb rzeczywistych, a zwykły log(1 + z) traci dokładność dla z bliskiego zera
 
         [[nodiscard]] inline std::complex<double> complex_log1p(std::complex<double> z) noexcept {
             const double x = z.real();
@@ -21,7 +21,7 @@ namespace heston {
 
     }
 
-    //Średnia wariancja zebrana na całym okresie [0, T], czyli całka z E[v(t)]. Dla gammy równej zero jest to dokładnie \sigma^2 T ze wzoru Blacka-Scholesa
+    //Średnia wariancja zebrana na całym okresie [0, T], czyli całka z E[v(t)]. Dla gammy równej zero jest to dokładnie sigma^2 * T ze wzoru Blacka-Scholesa
 
     [[nodiscard]] inline double integrated_variance(const HestonParams& model, double maturity) {
         if (!std::isfinite(maturity) || maturity <= 0.0) {
@@ -63,13 +63,13 @@ namespace heston {
             return std::exp(drift - 0.5 * (u * u + iu) * integrated_variance(model, maturity));
         }
 
-        //Funkcja charakterystyczna ma postać exp(drift + B v0 + \kappa \bar{v} * całka z B), gdzie B spełnia równanie Riccatiego. Poniżej jest jego jawne rozwiązanie
+        //Funkcja charakterystyczna ma postać exp(drift + B * v0 + kappa * v_bar * całka z B), gdzie B spełnia równanie Riccatiego. Poniżej jest jego jawne rozwiązanie
 
         const double gamma2 = model.gamma() * model.gamma();
         const Complex beta = model.kappa() - model.rho() * model.gamma() * iu;
         const Complex d = std::sqrt(beta * beta + gamma2 * (u * u + iu));
 
-        //Granica B dla T dążącego do nieskończoności. W książkach jest to (beta - d) / \gamma^2, ale dla małej gammy odejmowalibyśmy prawie równe liczby, dlatego używam równoważnej postaci
+        //Granica B dla T dążącego do nieskończoności. W książkach jest to (beta - d) / gamma^2, ale dla małej gammy odejmowalibyśmy prawie równe liczby, dlatego używam równoważnej postaci
 
         const Complex b_limit = -(u * u + iu) / (beta + d);
         const Complex g = gamma2 * b_limit / (beta + d);
