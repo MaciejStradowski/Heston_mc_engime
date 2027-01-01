@@ -231,6 +231,7 @@ TEST_CASE("AES: exact moments of the variance and log-price increment", "[simula
     constexpr double gamma = 1.0;
     constexpr double v_bar = 0.04;
     constexpr double rho = -0.9;
+    constexpr int num_samples = 50'000;
 
     for (const double kappa : { 0.0, 0.5 }) {
         for (const double v : { 0.04, 0.5 }) {
@@ -249,31 +250,38 @@ TEST_CASE("AES: exact moments of the variance and log-price increment", "[simula
             heston::Xoshiro256pp rng(17);
             heston::RunningStats v_mean;
             heston::RunningStats v_variance;
-            heston::RunningStats residual_mean;
-            heston::RunningStats residual_variance;
+            heston::RunningStats growth;
+            heston::RunningStats residual_stats;
+            heston::RunningStats covariance;
             int num_negative = 0;
 
-            for (int i = 0; i < 50'000; ++i) {
+            for (int i = 0; i < num_samples; ++i) {
                 heston::PathState state{ .log_s = 0.0, .v = v };
                 stepper.step(state, rng);
                 num_negative += (state.v < 0.0);
                 v_mean.add(state.v);
                 v_variance.add((state.v - mean) * (state.v - mean));
+                growth.add(std::exp(state.log_s));
 
-                //Z równania na v odzyskuję całkę losową, po odjęciu od logarytmu ceny wszystkiego co z niej wynika zostaje tylko część niezależna od wariancji
+                //Odejmuję od logarytmu ceny wszystko co wynika z wariancji, reszta ma być z nią nieskorelowana
 
-                const double integral = (state.v - v - kappa * (v_bar - v) * dt) / gamma;
-                const double residual = state.log_s - (0.05 - 0.02 - 0.5 * v) * dt - rho * integral;
-                residual_mean.add(residual);
-                residual_variance.add(residual * residual);
+                const double integrated_v = 0.5 * dt * (v + state.v);
+                const double integral = (state.v - v - kappa * v_bar * dt + kappa * integrated_v) / gamma;
+                const double residual = state.log_s + 0.5 * integrated_v - rho * integral;
+                residual_stats.add(residual);
+                covariance.add(residual * (state.v - mean));
             }
+
+            const double residual_variance = residual_stats.std_error() * residual_stats.std_error() * num_samples;
+            const double expected_residual_variance = (1.0 - rho * rho) * 0.5 * dt * (v + mean);
 
             CAPTURE(kappa, v);
             REQUIRE(num_negative == 0);
             REQUIRE_THAT(v_mean.mean(), WithinAbs(mean, 4.0 * v_mean.std_error()));
             REQUIRE_THAT(v_variance.mean(), WithinAbs(variance, 4.0 * v_variance.std_error()));
-            REQUIRE_THAT(residual_mean.mean(), WithinAbs(0.0, 4.0 * residual_mean.std_error()));
-            REQUIRE_THAT(residual_variance.mean(), WithinAbs((1.0 - rho * rho) * v * dt, 4.0 * residual_variance.std_error()));
+            REQUIRE_THAT(growth.mean(), WithinAbs(std::exp(0.03 * dt), 4.0 * growth.std_error()));
+            REQUIRE_THAT(residual_variance, WithinAbs(expected_residual_variance, 0.05 * expected_residual_variance));
+            REQUIRE_THAT(covariance.mean(), WithinAbs(0.0, 4.0 * covariance.std_error()));
         }
     }
 }
@@ -310,7 +318,7 @@ TEST_CASE("AES: smaller bias than Euler in the Andersen stress test", "[simulati
     REQUIRE(std::abs(aes_bias) < 0.5 * euler_bias);
 }
 
-TEST_CASE("AES: validation", "[simulation]") {
+TEST_CASE("AES: edge cases and validation", "[simulation]") {
     const heston::HestonParams model({
         .kappa = 0.5, .v_bar = 0.04, .gamma = 1.0, .rho = -0.9, .v0 = 0.04
         });
@@ -323,6 +331,17 @@ TEST_CASE("AES: validation", "[simulation]") {
     REQUIRE_THROWS_AS(heston::AesStepper(model, market, -0.1), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::AesStepper(model, market, nan), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::AesStepper(zero_gamma, market, 0.1), std::invalid_argument);
+
+    //Przy dodatniej korelacji i ogromnym kroku poprawka martyngałowa nie istnieje, wynik i tak musi być skończony
+
+    const heston::HestonParams positive_rho({
+        .kappa = 4.0, .v_bar = 0.04, .gamma = 2.0, .rho = 0.9, .v0 = 0.04
+        });
+    heston::Xoshiro256pp rng(3);
+    heston::PathState state{ .log_s = 0.0, .v = 0.04 };
+    heston::AesStepper(positive_rho, market, 5.0).step(state, rng);
+    REQUIRE(std::isfinite(state.log_s));
+    REQUIRE(std::isfinite(state.v));
 }
 
 TEST_CASE("QE-M: exact moments and martingale property in a single step", "[simulation]") {
@@ -433,6 +452,16 @@ TEST_CASE("QE-M: edge cases and validation", "[simulation]") {
     REQUIRE(state.v == 0.0);
     REQUIRE(state.log_s == 1.0);
 
+    //Tak samo dla wariancji tak małej, że kwadrat jej średniej zaokrągla się do zera
+
+    const heston::HestonParams zero_v_bar({
+        .kappa = 2.0, .v_bar = 0.0, .gamma = 0.3, .rho = -0.7, .v0 = 1e-170
+        });
+    state = { .log_s = 1.0, .v = 1e-170 };
+    heston::QeStepper(zero_v_bar, market, 0.1).step(state, rng);
+    REQUIRE(state.v == 0.0);
+    REQUIRE(state.log_s == 1.0);
+
     //Przy dodatniej korelacji i ogromnym kroku poprawka martyngałowa nie istnieje, wynik i tak musi być skończony
 
     const heston::HestonParams positive_rho({
@@ -455,4 +484,24 @@ TEST_CASE("QE-M: edge cases and validation", "[simulation]") {
     REQUIRE_THROWS_AS(heston::QeStepper(absorbed, market, -0.1), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::QeStepper(absorbed, market, nan), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::QeStepper(zero_gamma, market, 0.1), std::invalid_argument);
+}
+
+
+TEST_CASE("AES and QE-M: small gamma and v0 different from v_bar", "[simulation]") {
+    const heston::MarketParams market({ .s0 = 100.0 });
+    const heston::OptionSpec option({ .strike = 100.0, .maturity = 1.0 });
+
+    //We wzorach dzielę przez gamma, więc dla małej gammy widać każdy błąd w przybliżeniu całki z wariancji
+
+    for (const double gamma : { 0.1, 0.001, 1e-6 }) {
+        const heston::HestonParams model({
+            .kappa = 2.0, .v_bar = 0.04, .gamma = gamma, .rho = -0.7, .v0 = 0.09
+            });
+        const double expected = heston::heston_cos_price(model, market, option);
+        const auto aes = heston::mc_european_price<heston::AesStepper>(model, market, option, 16, 40'000, 7);
+        const auto qe = heston::mc_european_price<heston::QeStepper>(model, market, option, 16, 40'000, 7);
+        CAPTURE(gamma, expected, aes.price, qe.price);
+        REQUIRE_THAT(aes.price, WithinAbs(expected, 4.0 * aes.std_error));
+        REQUIRE_THAT(qe.price, WithinAbs(expected, 4.0 * qe.std_error));
+    }
 }

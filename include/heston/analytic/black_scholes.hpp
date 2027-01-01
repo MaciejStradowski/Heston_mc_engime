@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <stdexcept>
+#include <algorithm>
 
 #include "heston/core/types.hpp"
 #include "heston/core/distributions.hpp"
@@ -30,7 +31,7 @@ namespace heston {
         //Pozbywając się losowości upraszcza się do zdyskontowania wypłaty z ceny forward
 
         if (std_dev == 0.0) {
-            return std::fmax(sign * (spot_pv - strike_pv), 0.0);
+            return std::max(sign * (spot_pv - strike_pv), 0.0);
         }
 
         const double d1 = std::log(spot_pv / strike_pv) / std_dev + 0.5 * std_dev;

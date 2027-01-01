@@ -68,9 +68,9 @@ namespace heston {
             double v_next = 0.0;
             double k0 = -(k1_ + 0.5 * k3_) * v;
 
-            //Średnia równa zero oznacza, że wariancja już na zawsze zostaje w zerze
+            //Średnia równa zero, lub kwadrat zaokrąglający się do zera oznacza, że wariancja już na zawsze zostaje w zerze
 
-            if (mean > 0.0) {
+            if (mean * mean > 0.0) {
                 const double psi = (variance_slope_ * v + variance_const_) / (mean * mean);
 
                 //Poprawka martyngałowa bierze się z E[exp(A * v_next)]. Dla rho > 0 i bardzo dużego kroku ta wartość może być nieskończona, wtedy zostaje zwykłe k0 bez poprawki

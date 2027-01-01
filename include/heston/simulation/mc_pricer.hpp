@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <concepts>
+#include <algorithm>
 
 #include "heston/core/rng.hpp"
 #include "heston/core/types.hpp"
@@ -83,7 +84,7 @@ namespace heston {
             for (std::size_t i = 0; i < num_steps; ++i) {
                 stepper.step(state, rng);
             }
-            const double payoff = std::fmax(sign * (std::exp(state.log_s) - option.strike()), 0.0);
+            const double payoff = std::max(sign * (std::exp(state.log_s) - option.strike()), 0.0);
             stats.add(discount * payoff);
         }
 

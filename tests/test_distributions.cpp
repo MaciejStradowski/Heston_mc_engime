@@ -136,6 +136,7 @@ TEST_CASE("Distributions: Poisson across Knuth and PTRS branches", "[distributio
     REQUIRE_THROWS_AS(heston::sample_poisson(rng, -1.0), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::sample_poisson(rng, nan), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::sample_poisson(rng, inf), std::invalid_argument);
+    REQUIRE_THROWS_AS(heston::sample_poisson(rng, 1e14), std::invalid_argument);
 }
 
 TEST_CASE("Distributions: central chi-squared covering all internal Gamma branches", "[distributions]") {

@@ -243,8 +243,12 @@ namespace heston {
     //Rozkład Poissona
 
     [[nodiscard]] inline std::uint64_t sample_poisson(Xoshiro256pp& rng, double lambda) {
-        if (!std::isfinite(lambda) || lambda < 0.0) {
-            throw std::invalid_argument("Poisson lambda must be finite and >= 0");
+
+        //Dla większych lambda błędy zaokrągleń w PTRS psują rozkład
+
+        constexpr double kMaxLambda = 1e13;
+        if (!std::isfinite(lambda) || lambda < 0.0 || lambda > kMaxLambda) {
+            throw std::invalid_argument("Poisson lambda must be finite and in [0, 1e13]");
         }
         if (lambda == 0.0) {
             return 0ULL;

@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <numbers>
 #include <stdexcept>
+
 #include "heston/analytic/heston_cf.hpp"
 #include "heston/core/types.hpp"
 
@@ -24,7 +25,7 @@ namespace heston {
 
     }
 
-    //Cena opcji europejskiej w modelu Hestona metodą COS. Domyślne ustawienia są dobrane z zapasem, tak żeby wystarczały też przy mocno naruszonym warunku Fellera, ponieważ ta cena ma być punktem odniesienia dla Monte Carlo
+    //Cena opcji europejskiej w modelu Hestona metodą COS
 
     [[nodiscard]] inline double heston_cos_price(
         const HestonParams& model,
@@ -46,11 +47,16 @@ namespace heston {
         const double strike_pv = strike * std::exp(-market.r() * maturity);
         const double variance = integrated_variance(model, maturity);
 
-        //Gdy wariancja cały czas jest zerem to cenę końcową znamy z góry i zostaje zdyskontowana wypłata
+        //Przy braku arbitrażu cena nie może być niższa od tej wartości
 
-        if (variance == 0.0) {
-            const double sign = (option.type() == OptionType::Call) ? 1.0 : -1.0;
-            return std::fmax(sign * (spot_pv - strike_pv), 0.0);
+        const double sign = (option.type() == OptionType::Call) ? 1.0 : -1.0;
+        const double lower_bound = std::max(sign * (spot_pv - strike_pv), 0.0);
+
+        //Dla prawie zerowej wariancji cena jest równa tej granicy, a szereg poniżej traciłby dokładność
+
+        constexpr double kMinVariance = 1e-15;
+        if (variance < kMinVariance) {
+            return lower_bound;
         }
 
         //Przedział [a, b] to średnia y plus minus range_width odchyleń standardowych. Dla małego h moduł funkcji charakterystycznej to w przybliżeniu exp(-c2 h^2 / 2), więc wariancję c2 mogę odczytać z niej zamiast wpisywać długi wzór
@@ -82,10 +88,12 @@ namespace heston {
 
         //Call liczę z parytetu call-put, ponieważ jego wypłata rośnie wykładniczo i wzmacniałaby błędy na końcu przedziału
 
-        if (option.type() == OptionType::Call) {
-            return put + spot_pv - strike_pv;
-        }
-        return put;
+        const double price = (option.type() == OptionType::Call) ? put + spot_pv - strike_pv : put;
+
+        //Daleko poza ceną błąd szeregu może być większy od samej ceny, dlatego pilnuję dolnej granicy
+
+        return std::max(price, lower_bound);
+
     }
 
 }

@@ -8,7 +8,7 @@
 
 namespace heston {
 
-    //Schemat AES losuję wariancję z jej dokładnego rozkładu, a przybliża tylko całkę z wariancji po kroku, biorąc v * dt
+    //Schemat AES losuję wariancję z jej dokładnego rozkładu, a przybliża tylko całkę z wariancji po kroku
 
     class AesStepper {
 
@@ -40,15 +40,31 @@ namespace heston {
 
             //Wariancja po kroku to scale * chi^2(dof, noncentrality_factor * v)
 
+            const double decay = std::exp(-kappa * dt);
             const double integrated_decay = (kappa > 0.0) ? -std::expm1(-kappa * dt) / kappa : dt;
             dof_ = *dof;
             scale_ = 0.25 * gamma * gamma * integrated_decay;
-            noncentrality_factor_ = std::exp(-kappa * dt) / scale_;
+            noncentrality_factor_ = decay / scale_;
 
-            k0_ = (market.r() - market.q() - rho * kappa * model.v_bar() / gamma) * dt;
-            k1_ = (rho * kappa / gamma - 0.5) * dt - rho / gamma;
-            k2_ = rho / gamma;
-            k3_ = (1.0 - rho * rho) * dt;
+            const double drift = (market.r() - market.q()) * dt;
+            k2_ = 0.5 * dt * (kappa * rho / gamma - 0.5) + rho / gamma;
+            k3_ = 0.5 * dt * (1.0 - rho * rho);
+
+            //Poprawka martyngałowa bierze się z E[exp(A * v_next)], dla tego rozkładu jest ona liniowa względem v, więc od razu wliczam ją w k0 i k1
+
+            const double a_coeff = k2_ + 0.5 * k3_;
+            const double denominator = 1.0 - 2.0 * a_coeff * scale_;
+            if (denominator > 0.0) {
+                k0_ = drift + 0.5 * dof_ * std::log1p(-2.0 * a_coeff * scale_);
+                k1_ = -0.5 * k3_ - a_coeff * decay / denominator;
+            }
+            else {
+
+                //Dla rho > 0 i bardzo dużego kroku ta wartość jest nieskończona, wtedy zostają współczynniki bez poprawki
+
+                k0_ = drift - rho * kappa * model.v_bar() * dt / gamma;
+                k1_ = 0.5 * dt * (kappa * rho / gamma - 0.5) - rho / gamma;
+            }
         }
 
         void step(PathState& state, Xoshiro256pp& rng) const {
@@ -57,7 +73,7 @@ namespace heston {
 
             //Korelacja z wariancją siedzi w składniku k2 * v_next, dlatego tutaj wystarczy niezależne z_perp
 
-            state.log_s += k0_ + k1_ * state.v + k2_ * v_next + std::sqrt(k3_ * state.v) * z_perp;
+            state.log_s += k0_ + k1_ * state.v + k2_ * v_next + std::sqrt(k3_ * (state.v + v_next)) * z_perp;
             state.v = v_next;
         }
     };

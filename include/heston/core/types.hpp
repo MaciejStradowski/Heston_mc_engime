@@ -65,10 +65,15 @@ namespace heston {
 
 		[[nodiscard]] HestonParamsInput to_input() const noexcept { return data_; }
 
+
+		//Poziom tolerancji dla gammy na tyle bliskiej zera, że wariancja będzie traktowana jak deterministyczna
+
+		static constexpr double kMinGamma = 1e-6;
+
 		//Mimo, że przy deklaracji zmiennych zakomentowałem gamme większą od 0 to prawda jest taka, że dla gammy równej zero o ile nie jest to model Hestona to bez większych kosztów możemy to obliczyć, ponieważ jest to wtedy proste równanie zwyczajne. Dlatego nie odrzucam takiej gammy przy weryfikacji poprawnosci zmiennych
 
 		[[nodiscard]] bool is_deterministic_variance() const noexcept {
-			return data_.gamma == 0;
+			return data_.gamma < kMinGamma;
 		}
 
 		//Do zagwarantowania ścisłej dodatniości procesu CIR, który jest składową modelu Hestona potrzebne jest spełnienie warunku Fellera: 2 \kappa \bar(v) >= \gamma^2, warto zaznaczyć, że wynik jest diagnostyczny, ponieważ dokładnie na granicy może zależeć od przybliżeń,
@@ -77,14 +82,13 @@ namespace heston {
 			return 2.0 * data_.kappa * data_.v_bar >= data_.gamma * data_.gamma;
 		}
 
-		//Proces CIR można związać dystrybuantą z niecentralnym rozkładem chi-kwadratu a ilość stopni swobody jest wyrażana wzorem 4 \kappa \bar(v) / \gamma^2 w warunku poniżej pilnuję też, żeby nie okazało się, że gamma jest zbyt bliskie zera by wynik kwadratu mieścił się w double
+		//Proces CIR można związać dystrybuantą z niecentralnym rozkładem chi-kwadratu a ilość stopni swobody jest wyrażana wzorem 4 \kappa \bar(v) / \gamma^2, dla gammy deterministycznej nie zachodzi
 
 		[[nodiscard]] std::optional<double> cir_dof() const noexcept {
-			const double dof = (4.0 * data_.kappa * data_.v_bar) / (data_.gamma * data_.gamma);
-			if (data_.gamma == 0.0 || !std::isfinite(dof)) {
+			if (is_deterministic_variance()) {
 				return std::nullopt;
 			}
-			return dof;
+			return (4.0 * data_.kappa * data_.v_bar) / (data_.gamma * data_.gamma);
 		}
 
 

@@ -99,3 +99,30 @@ TEST_CASE("COS: zero variance and validation", "[analytic]") {
     REQUIRE_THROWS_AS(heston::heston_cos_price(model, market, call, 256, 0.0), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::heston_cos_price(model, market, call, 256, nan), std::invalid_argument);
 }
+
+
+TEST_CASE("COS: no-arbitrage bounds and tiny variance", "[analytic]") {
+    const heston::MarketParams market({ .s0 = 100.0 });
+    const heston::HestonParams andersen({
+        .kappa = 0.5, .v_bar = 0.04, .gamma = 1.0, .rho = -0.9, .v0 = 0.04
+        });
+
+    for (const double strike : { 1.0, 1'000.0, 10'000.0 }) {
+        const heston::OptionSpec call({ .strike = strike, .maturity = 10.0 });
+        const heston::OptionSpec put({ .strike = strike, .maturity = 10.0, .type = heston::OptionType::Put });
+        CAPTURE(strike);
+        REQUIRE(heston::heston_cos_price(andersen, market, call) >= std::max(100.0 - strike, 0.0));
+        REQUIRE(heston::heston_cos_price(andersen, market, put) >= std::max(strike - 100.0, 0.0));
+    }
+
+    //Przy prawie zerowej wariancji zostaje sama zdyskontowana wypłata
+
+    const heston::OptionSpec option({ .strike = 90.0, .maturity = 1.0 });
+    for (const double v0 : { 1e-100, 1e-30, 1e-18 }) {
+        const heston::HestonParams tiny_variance({
+            .kappa = 0.0, .v_bar = 0.04, .gamma = 1.0, .rho = -0.7, .v0 = v0
+            });
+        CAPTURE(v0);
+        REQUIRE(heston::heston_cos_price(tiny_variance, market, option) == 10.0);
+    }
+}

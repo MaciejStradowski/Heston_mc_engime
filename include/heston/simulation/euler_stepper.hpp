@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <stdexcept>
+#include <algorithm>
 
 #include "heston/core/distributions.hpp"
 #include "heston/core/types.hpp"
@@ -39,7 +40,7 @@ namespace heston {
             const double z_perp = sample_normal(rng);
             const double z_s = model_.rho() * z_v + rho_perp_ * z_perp;
 
-            const double v_plus = std::fmax(state.v, 0.0);
+            const double v_plus = std::max(state.v, 0.0);
             const double diffusion = std::sqrt(v_plus) * sqrt_dt_;
 
             //Składnik -v / 2 to poprawka Ito, bez niej średnia cena byłaby zawyżona

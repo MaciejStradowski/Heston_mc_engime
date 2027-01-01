@@ -61,10 +61,9 @@ namespace heston {
         const Complex iu = Complex(0.0, 1.0) * u;
         const Complex drift = iu * (market.r() - market.q()) * maturity;
 
-        //Gdy gamma jest zerem to wariancja nie jest losowa i X ma rozkład normalny. Używam progu zamiast is_deterministic_variance(), ponieważ dla skrajnie małej gammy jej kwadrat zaokrągla się do zera i poniżej powstałoby 0 / 0
+        //Gdy wariancja nie jest losowa to X ma rozkład normalny
 
-        constexpr double kMinGamma = 1e-10;
-        if (model.gamma() < kMinGamma) {
+        if (model.is_deterministic_variance()) {
             return std::exp(drift - 0.5 * (u * u + iu) * integrated_variance(model, maturity));
         }
 

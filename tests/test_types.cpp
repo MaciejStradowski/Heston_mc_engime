@@ -74,13 +74,13 @@ TEST_CASE("HestonParams: degenerate boundary regimes and immutability", "[types]
     REQUIRE(bs_limit.is_deterministic_variance());
     REQUIRE_FALSE(bs_limit.cir_dof().has_value());
 
-    // gamma > 0, ale wynik nie mieści się w double
+    // gamma > 0, ale poniżej progu, więc traktuję ją jak zero
 
-    for (const double tiny_gamma : { 1e-200, 1e-160 }) {
+    for (const double tiny_gamma : { 1e-200, 1e-16, 9e-7 }) {
         const heston::HestonParams tiny({
             .kappa = 2.0, .v_bar = 0.04, .gamma = tiny_gamma, .rho = 0.0, .v0 = 0.04
             });
-        REQUIRE_FALSE(tiny.is_deterministic_variance());
+        REQUIRE(tiny.is_deterministic_variance());
         REQUIRE_FALSE(tiny.cir_dof().has_value());
     }
 
