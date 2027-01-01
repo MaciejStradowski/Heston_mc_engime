@@ -5,10 +5,11 @@
 
 #include "heston/core/distributions.hpp"
 #include "heston/core/types.hpp"
+#include "heston/simulation/stepper.hpp"
 
 namespace heston {
 
-    //Schemat AES losuję wariancję z jej dokładnego rozkładu, a przybliża tylko całkę z wariancji po kroku
+    //Schemat AES losuje wariancję z jej dokładnego rozkładu, a przybliża tylko całkę z wariancji po kroku
 
     class AesStepper {
 
@@ -23,9 +24,7 @@ namespace heston {
 
     public:
         AesStepper(const HestonParams& model, const MarketParams& market, double dt) {
-            if (!std::isfinite(dt) || dt <= 0.0) {
-                throw std::invalid_argument("AesStepper: dt must be finite and > 0");
-            }
+            detail::validate_dt(dt);
 
             //We wzorach dzielę przez gamma, więc gdy cir_dof nie istnieje (gamma równa lub bardzo bliska zera), tego schematu nie da się użyć
 
@@ -41,7 +40,7 @@ namespace heston {
             //Wariancja po kroku to scale * chi^2(dof, noncentrality_factor * v)
 
             const double decay = std::exp(-kappa * dt);
-            const double integrated_decay = (kappa > 0.0) ? -std::expm1(-kappa * dt) / kappa : dt;
+            const double integrated_decay = model.integrated_decay(dt);
             dof_ = *dof;
             scale_ = 0.25 * gamma * gamma * integrated_decay;
             noncentrality_factor_ = decay / scale_;
@@ -68,12 +67,13 @@ namespace heston {
         }
 
         void step(PathState& state, Xoshiro256pp& rng) const {
-            const double v_next = scale_ * sample_noncentral_chi_squared(rng, dof_, noncentrality_factor_ * state.v);
+            const double v = state.v;
+            const double v_next = scale_ * sample_noncentral_chi_squared(rng, dof_, noncentrality_factor_ * v);
             const double z_perp = sample_normal(rng);
 
             //Korelacja z wariancją siedzi w składniku k2 * v_next, dlatego tutaj wystarczy niezależne z_perp
 
-            state.log_s += k0_ + k1_ * state.v + k2_ * v_next + std::sqrt(k3_ * (state.v + v_next)) * z_perp;
+            state.log_s += k0_ + k1_ * v + k2_ * v_next + std::sqrt(k3_ * (v + v_next)) * z_perp;
             state.v = v_next;
         }
     };

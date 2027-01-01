@@ -28,14 +28,10 @@ namespace heston {
             throw std::invalid_argument("Integrated variance maturity must be finite and > 0");
         }
 
-        //Bez powrotu do średniej oczekiwana wariancja cały czas wynosi v0, a wzór poniżej wymagałby dzielenia przez zero
+        //Wpływ v0 wygasa w tempie kappa, a jego miejsce zajmuje v_bar
 
-        if (model.kappa() == 0.0) {
-            return model.v0() * maturity;
-        }
-
-        const double decay = -std::expm1(-model.kappa() * maturity);
-        return model.v_bar() * maturity + (model.v0() - model.v_bar()) * decay / model.kappa();
+        const double integrated_decay = model.integrated_decay(maturity);
+        return model.v0() * integrated_decay + model.v_bar() * (maturity - integrated_decay);
     }
 
     //Funkcja charakterystyczna E[exp(iuX)] dla X = ln(S(T) / S(0))

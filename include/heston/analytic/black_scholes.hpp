@@ -25,7 +25,7 @@ namespace heston {
 
         const double spot_pv = market.s0() * std::exp(-market.q() * option.maturity());
         const double strike_pv = option.strike() * std::exp(-market.r() * option.maturity());
-        const double sign = (option.type() == OptionType::Call) ? 1.0 : -1.0;
+        const double sign = option.sign();
         const double std_dev = volatility * std::sqrt(option.maturity());
 
         //Pozbywając się losowości upraszcza się do zdyskontowania wypłaty z ceny forward

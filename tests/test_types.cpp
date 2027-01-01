@@ -2,6 +2,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <limits>
 #include <stdexcept>
+#include <cmath>
 
 #include "heston/core/types.hpp"
 
@@ -214,4 +215,40 @@ TEST_CASE("MarketParams and OptionSpec: valid defaults and validation", "[types]
 TEST_CASE("McResult: 95% confidence interval half-width", "[types]") {
     const heston::McResult res{ .price = 10.5, .std_error = 0.02, .num_paths = 100'000 };
     REQUIRE_THAT(res.ci95_half_width(), WithinAbs(1.959963984540054 * 0.02, 1e-12));
+}
+
+
+TEST_CASE("OptionSpec: sign and payoff", "[types]") {
+    const heston::OptionSpec call({ .strike = 100.0, .maturity = 1.0 });
+    const heston::OptionSpec put({ .strike = 100.0, .maturity = 1.0, .type = heston::OptionType::Put });
+
+    REQUIRE(call.sign() == 1.0);
+    REQUIRE(put.sign() == -1.0);
+    REQUIRE(call.payoff(120.0) == 20.0);
+    REQUIRE(call.payoff(80.0) == 0.0);
+    REQUIRE(put.payoff(120.0) == 0.0);
+    REQUIRE(put.payoff(80.0) == 20.0);
+
+    //Błędna cena ma być widoczna w wyniku, a nie zamienić się w zero
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    REQUIRE(std::isnan(call.payoff(nan)));
+    REQUIRE(std::isnan(put.payoff(nan)));
+}
+
+TEST_CASE("HestonParams: integrated decay", "[types]") {
+    auto input = heston::HestonParamsInput{ .kappa = 2.0, .v_bar = 0.04, .gamma = 0.3, .rho = -0.5, .v0 = 0.04 };
+    REQUIRE_THAT(heston::HestonParams(input).integrated_decay(1.5), WithinAbs(0.5 * (1.0 - std::exp(-3.0)), 1e-15));
+
+    //Dla kappa dążącej do zera wynik dąży do t i nigdy go nie przekracza
+
+    for (const double kappa : { 0.0, 1e-300, 1e-20, 1e-9 }) {
+        input.kappa = kappa;
+        const heston::HestonParams model(input);
+        for (const double t : { 1e-4, 0.3, 30.0 }) {
+            CAPTURE(kappa, t);
+            REQUIRE(model.integrated_decay(t) <= t);
+            REQUIRE_THAT(model.integrated_decay(t), WithinAbs(t, 1e-6));
+        }
+    }
 }

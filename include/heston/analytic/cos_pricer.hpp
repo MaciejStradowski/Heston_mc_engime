@@ -43,14 +43,14 @@ namespace heston {
 
         const double maturity = option.maturity();
         const double strike = option.strike();
+        const double discount = std::exp(-market.r() * maturity);
         const double spot_pv = market.s0() * std::exp(-market.q() * maturity);
-        const double strike_pv = strike * std::exp(-market.r() * maturity);
+        const double strike_pv = strike * discount;
         const double variance = integrated_variance(model, maturity);
 
         //Przy braku arbitrażu cena nie może być niższa od tej wartości
 
-        const double sign = (option.type() == OptionType::Call) ? 1.0 : -1.0;
-        const double lower_bound = std::max(sign * (spot_pv - strike_pv), 0.0);
+        const double lower_bound = std::max(option.sign() * (spot_pv - strike_pv), 0.0);
 
         //Dla prawie zerowej wariancji cena jest równa tej granicy, a szereg poniżej traciłby dokładność
 
@@ -84,7 +84,7 @@ namespace heston {
             sum += weight * density * detail::cos_put_coefficient(u, a, b, c, strike);
         }
 
-        const double put = std::exp(-market.r() * maturity) * sum;
+        const double put = discount * sum;
 
         //Call liczę z parytetu call-put, ponieważ jego wypłata rośnie wykładniczo i wzmacniałaby błędy na końcu przedziału
 

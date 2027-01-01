@@ -5,6 +5,7 @@
 
 #include "heston/core/distributions.hpp"
 #include "heston/core/types.hpp"
+#include "heston/simulation/stepper.hpp"
 
 namespace heston {
 
@@ -31,23 +32,15 @@ namespace heston {
 
     public:
         QeStepper(const HestonParams& model, const MarketParams& market, double dt) {
-            if (!std::isfinite(dt) || dt <= 0.0) {
-                throw std::invalid_argument("QeStepper: dt must be finite and > 0");
-            }
-
-            //Tak samo jak w AES dzielę przez gamma, więc nie może ona być zerem
-
-            if (!model.cir_dof()) {
-                throw std::invalid_argument("QeStepper: gamma is too close to 0");
-            }
-
+            detail::validate_dt(dt);
+            
             const double kappa = model.kappa();
             const double gamma = model.gamma();
             const double rho = model.rho();
 
             //Wariancja v po kroku jest liniowa względem obecnego v, czyli s^2 = variance_slope * v + variance_const
 
-            const double integrated_decay = (kappa > 0.0) ? -std::expm1(-kappa * dt) / kappa : dt;
+            const double integrated_decay = model.integrated_decay(dt);
             v_bar_ = model.v_bar();
             decay_ = std::exp(-kappa * dt);
             variance_slope_ = gamma * gamma * decay_ * integrated_decay;

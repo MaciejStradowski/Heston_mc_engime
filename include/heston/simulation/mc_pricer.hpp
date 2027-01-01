@@ -4,11 +4,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
-#include <concepts>
-#include <algorithm>
 
 #include "heston/core/rng.hpp"
 #include "heston/core/types.hpp"
+#include "heston/simulation/stepper.hpp"
 
 namespace heston {
 
@@ -43,16 +42,6 @@ namespace heston {
         }
     };
 
-    //Warunki, które musi spełniać schemat, żeby działał w pętli Monte Carlo czyli konstruktor (model, rynek, krok) i funkcja step zmieniająca stan ścieżki. Dzięki temu przy pomyłce kompilator od razu powie czego brakuje
-
-    template <typename T>
-    concept HestonStepper =
-        std::constructible_from<T, const HestonParams&, const MarketParams&, double>&&
-        requires(const T& stepper, PathState& state, Xoshiro256pp& rng) {
-            { stepper.step(state, rng) } -> std::same_as<void>;
-    };
-
-
     //Cena opcji europejskiej metodą Monte Carlo. Schemat dyskretyzacji jest parametrem szablonu, więc ta sama pętla posłuży też dla kolejnych schematów
 
     template <HestonStepper Stepper>
@@ -73,7 +62,6 @@ namespace heston {
 
         const Stepper stepper(model, market, option.maturity() / static_cast<double>(num_steps));
         const double discount = std::exp(-market.r() * option.maturity());
-        const double sign = (option.type() == OptionType::Call) ? 1.0 : -1.0;
         const PathState start{ .log_s = std::log(market.s0()), .v = model.v0() };
 
         Xoshiro256pp rng(seed);
@@ -84,8 +72,7 @@ namespace heston {
             for (std::size_t i = 0; i < num_steps; ++i) {
                 stepper.step(state, rng);
             }
-            const double payoff = std::max(sign * (std::exp(state.log_s) - option.strike()), 0.0);
-            stats.add(discount * payoff);
+            stats.add(discount * option.payoff(std::exp(state.log_s)));
         }
 
         return { .price = stats.mean(), .std_error = stats.std_error(), .num_paths = num_paths };

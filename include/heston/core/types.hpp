@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <stdexcept>
@@ -91,6 +92,12 @@ namespace heston {
 			return (4.0 * data_.kappa * data_.v_bar) / (data_.gamma * data_.gamma);
 		}
 
+		//Wielokrotnie później używana całka z exp(-kappa * s) po s od 0 do t. Dla kappa = 0 dzieliłbym przez zero, a wynik to po prostu t. Dla bardzo małej kappy zaokrąglenia mogłyby dać wynik minimalnie większy od t, stąd min
+
+		[[nodiscard]] double integrated_decay(double t) const noexcept {
+			return (data_.kappa > 0.0) ? std::min(-std::expm1(-data_.kappa * t) / data_.kappa, t) : t;
+		}
+
 
 	};
 
@@ -169,15 +176,18 @@ namespace heston {
 		[[nodiscard]] double strike() const noexcept { return data_.strike; }
 		[[nodiscard]] double maturity() const noexcept { return data_.maturity; }
 		[[nodiscard]] OptionType type() const noexcept { return data_.type; }
-
 		[[nodiscard]] OptionSpecInput to_input() const noexcept { return data_; }
-	};
 
-	//Struktura pojedyńczej ścieżki w Monte Carlo, przechowywane w logarytmie
+		//Wzory dla call i put różnią się tylko znakiem
 
-	struct PathState {
-		double log_s{};
-		double v{};
+		[[nodiscard]] double sign() const noexcept { return (data_.type == OptionType::Call) ? 1.0 : -1.0; }
+
+		//Wypłata opcji, gdy cena instrumentu w chwili T wynosi spot. Kolejność w max jest ważna, bo NaN na pierwszym miejscu przechodzi do wyniku, a na drugim zamieniłby się w zero
+
+		[[nodiscard]] double payoff(double spot) const noexcept {
+			return std::max(sign() * (spot - data_.strike), 0.0);
+		}
+
 	};
 
 	//Struktura wyników Monte Carlo
