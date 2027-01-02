@@ -138,8 +138,8 @@ TEST_CASE("MarketParams: stores its parameters and rejects invalid input", "[typ
     }
 }
 
-TEST_CASE("OptionSpec: stores its parameters and rejects invalid input", "[types]") {
-    const heston::OptionSpec put({ .strike = 95.0, .maturity = 0.5, .type = heston::OptionType::Put });
+TEST_CASE("EuropeanOptionSpec: stores its parameters and rejects invalid input", "[types]") {
+    const heston::EuropeanOptionSpec put({ .strike = 95.0, .maturity = 0.5, .type = heston::OptionType::Put });
     REQUIRE(put.strike() == 95.0);
     REQUIRE(put.maturity() == 0.5);
     REQUIRE(put.type() == heston::OptionType::Put);
@@ -147,18 +147,18 @@ TEST_CASE("OptionSpec: stores its parameters and rejects invalid input", "[types
 
     //Typ, którego nie podam, to call
 
-    REQUIRE(heston::OptionSpec({ .strike = 95.0, .maturity = 0.5 }).type() == heston::OptionType::Call);
+    REQUIRE(heston::EuropeanOptionSpec({ .strike = 95.0, .maturity = 0.5 }).type() == heston::OptionType::Call);
 
     for (const double bad : { 0.0, -1.0, kNaN, kInf }) {
         CAPTURE(bad);
-        REQUIRE_THROWS_AS(heston::OptionSpec({ .strike = bad, .maturity = 1.0 }), std::invalid_argument);
-        REQUIRE_THROWS_AS(heston::OptionSpec({ .strike = 100.0, .maturity = bad }), std::invalid_argument);
+        REQUIRE_THROWS_AS(heston::EuropeanOptionSpec({ .strike = bad, .maturity = 1.0 }), std::invalid_argument);
+        REQUIRE_THROWS_AS(heston::EuropeanOptionSpec({ .strike = 100.0, .maturity = bad }), std::invalid_argument);
     }
 }
 
-TEST_CASE("OptionSpec: sign and payoff", "[types]") {
-    const heston::OptionSpec call({ .strike = 100.0, .maturity = 1.0 });
-    const heston::OptionSpec put({ .strike = 100.0, .maturity = 1.0, .type = heston::OptionType::Put });
+TEST_CASE("EuropeanOptionSpec: sign and payoff", "[types]") {
+    const heston::EuropeanOptionSpec call({ .strike = 100.0, .maturity = 1.0 });
+    const heston::EuropeanOptionSpec put({ .strike = 100.0, .maturity = 1.0, .type = heston::OptionType::Put });
 
     REQUIRE(call.sign() == 1.0);
     REQUIRE(call.payoff(120.0) == 20.0);
@@ -169,6 +169,45 @@ TEST_CASE("OptionSpec: sign and payoff", "[types]") {
     REQUIRE(put.payoff(80.0) == 20.0);
 
     //Błędna cena ma być widoczna w wyniku, a nie zamienić się w zero
+
+    REQUIRE(std::isnan(call.payoff(kNaN)));
+    REQUIRE(std::isnan(put.payoff(kNaN)));
+}
+
+TEST_CASE("AsianOptionSpec: stores its parameters and rejects invalid input", "[types]") {
+    const heston::AsianOptionSpec put({ .strike = 95.0, .maturity = 0.5, .type = heston::OptionType::Put, .num_dates = 6, .average = heston::AverageType::Geometric });
+    REQUIRE(put.strike() == 95.0);
+    REQUIRE(put.maturity() == 0.5);
+    REQUIRE(put.type() == heston::OptionType::Put);
+    REQUIRE(put.num_dates() == 6);
+    REQUIRE(put.average() == heston::AverageType::Geometric);
+    REQUIRE(put.to_input().num_dates == 6);
+
+    //Typ i średnia, których nie podam, to call i średnia arytmetyczna
+
+    const heston::AsianOptionSpec call({ .strike = 95.0, .maturity = 0.5, .num_dates = 6 });
+    REQUIRE(call.type() == heston::OptionType::Call);
+    REQUIRE(call.average() == heston::AverageType::Arithmetic);
+
+    for (const double bad : { 0.0, -1.0, kNaN, kInf }) {
+        CAPTURE(bad);
+        REQUIRE_THROWS_AS(heston::AsianOptionSpec({ .strike = bad, .maturity = 1.0, .num_dates = 6 }), std::invalid_argument);
+        REQUIRE_THROWS_AS(heston::AsianOptionSpec({ .strike = 100.0, .maturity = bad, .num_dates = 6 }), std::invalid_argument);
+    }
+    REQUIRE_THROWS_AS(heston::AsianOptionSpec({ .strike = 100.0, .maturity = 1.0, .num_dates = 0 }), std::invalid_argument);
+}
+
+TEST_CASE("AsianOptionSpec: sign and payoff", "[types]") {
+    const heston::AsianOptionSpec call({ .strike = 100.0, .maturity = 1.0, .num_dates = 6 });
+    const heston::AsianOptionSpec put({ .strike = 100.0, .maturity = 1.0, .type = heston::OptionType::Put, .num_dates = 6 });
+
+    REQUIRE(call.sign() == 1.0);
+    REQUIRE(call.payoff(120.0) == 20.0);
+    REQUIRE(call.payoff(80.0) == 0.0);
+
+    REQUIRE(put.sign() == -1.0);
+    REQUIRE(put.payoff(120.0) == 0.0);
+    REQUIRE(put.payoff(80.0) == 20.0);
 
     REQUIRE(std::isnan(call.payoff(kNaN)));
     REQUIRE(std::isnan(put.payoff(kNaN)));

@@ -29,7 +29,7 @@ TEST_CASE("COS: reference prices from literature", "[analytic]") {
     };
 
     for (const auto& c : cases) {
-        const heston::OptionSpec option({ .strike = c.strike, .maturity = c.maturity });
+        const heston::EuropeanOptionSpec option({ .strike = c.strike, .maturity = c.maturity });
         CAPTURE(c.strike, c.maturity);
         REQUIRE_THAT(heston::heston_cos_price(c.model, test::kNoRates, option), WithinAbs(c.price, c.tolerance));
     }
@@ -44,7 +44,7 @@ TEST_CASE("COS: matches Black-Scholes for deterministic variance", "[analytic]")
 
     for (const double strike : { 1.0, 90.0, 100.0, 110.0, 1e4 }) {
         for (const auto type : { heston::OptionType::Call, heston::OptionType::Put }) {
-            const heston::OptionSpec option({ .strike = strike, .maturity = maturity, .type = type });
+            const heston::EuropeanOptionSpec option({ .strike = strike, .maturity = maturity, .type = type });
             const double expected = heston::black_scholes_price(test::kWithRates, option, volatility);
             CAPTURE(strike, option.sign());
             REQUIRE_THAT(heston::heston_cos_price(model, test::kWithRates, option), WithinAbs(expected, 1e-8));
@@ -61,8 +61,8 @@ TEST_CASE("COS: rates and dividends only discount the spot and the strike", "[an
 
     for (const double strike : { 80.0, 100.0, 130.0 }) {
         for (const auto type : { heston::OptionType::Call, heston::OptionType::Put }) {
-            const heston::OptionSpec option({ .strike = strike, .maturity = maturity, .type = type });
-            const heston::OptionSpec discounted({ .strike = strike * std::exp(-0.05 * maturity), .maturity = maturity, .type = type });
+            const heston::EuropeanOptionSpec option({ .strike = strike, .maturity = maturity, .type = type });
+            const heston::EuropeanOptionSpec discounted({ .strike = strike * std::exp(-0.05 * maturity), .maturity = maturity, .type = type });
             CAPTURE(strike, option.sign());
             REQUIRE_THAT(heston::heston_cos_price(test::kMild, test::kWithRates, option),
                 WithinAbs(heston::heston_cos_price(test::kMild, discounted_market, discounted), 1e-9));
@@ -72,7 +72,7 @@ TEST_CASE("COS: rates and dividends only discount the spot and the strike", "[an
 
 TEST_CASE("COS: does not depend on the number of terms and the range", "[analytic]") {
     for (const double strike : { 60.0, 100.0, 140.0 }) {
-        const heston::OptionSpec option({ .strike = strike, .maturity = 10.0 });
+        const heston::EuropeanOptionSpec option({ .strike = strike, .maturity = 10.0 });
         const double price = heston::heston_cos_price(test::kAndersen, test::kNoRates, option);
         const double finer = heston::heston_cos_price(test::kAndersen, test::kNoRates, option, 16'384, 50.0);
         CAPTURE(strike);
@@ -82,8 +82,8 @@ TEST_CASE("COS: does not depend on the number of terms and the range", "[analyti
 
 TEST_CASE("COS: price is never below the no-arbitrage bound", "[analytic]") {
     for (const double strike : { 1.0, 1'000.0, 10'000.0 }) {
-        const heston::OptionSpec call({ .strike = strike, .maturity = 10.0 });
-        const heston::OptionSpec put({ .strike = strike, .maturity = 10.0, .type = heston::OptionType::Put });
+        const heston::EuropeanOptionSpec call({ .strike = strike, .maturity = 10.0 });
+        const heston::EuropeanOptionSpec put({ .strike = strike, .maturity = 10.0, .type = heston::OptionType::Put });
         CAPTURE(strike);
         REQUIRE(heston::heston_cos_price(test::kAndersen, test::kNoRates, call) >= std::max(100.0 - strike, 0.0));
         REQUIRE(heston::heston_cos_price(test::kAndersen, test::kNoRates, put) >= std::max(strike - 100.0, 0.0));
@@ -91,7 +91,7 @@ TEST_CASE("COS: price is never below the no-arbitrage bound", "[analytic]") {
 
     //Gdy wariancja jest zerem albo prawie zerem, cena jest równa tej granicy
 
-    const heston::OptionSpec option({ .strike = 90.0, .maturity = 1.0 });
+    const heston::EuropeanOptionSpec option({ .strike = 90.0, .maturity = 1.0 });
     for (const double v0 : { 0.0, 1e-100, 1e-30, 1e-18 }) {
         const heston::HestonParams model({ .kappa = 0.0, .v_bar = 0.04, .gamma = 1.0, .rho = -0.7, .v0 = v0 });
         CAPTURE(v0);
@@ -100,7 +100,7 @@ TEST_CASE("COS: price is never below the no-arbitrage bound", "[analytic]") {
 }
 
 TEST_CASE("COS: rejects invalid input", "[analytic]") {
-    const heston::OptionSpec option({ .strike = 100.0, .maturity = 1.0 });
+    const heston::EuropeanOptionSpec option({ .strike = 100.0, .maturity = 1.0 });
     REQUIRE_THROWS_AS(heston::heston_cos_price(test::kMild, test::kNoRates, option, 0), std::invalid_argument);
     for (const double bad : { 0.0, -1.0, test::kNaN, test::kInf }) {
         CAPTURE(bad);

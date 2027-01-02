@@ -13,7 +13,7 @@ namespace heston {
 
     [[nodiscard]] inline double black_scholes_price(
         const MarketParams& market,
-        const OptionSpec& option,
+        const EuropeanOptionSpec& option,
         double volatility
     ) {
         if (!std::isfinite(volatility) || volatility < 0.0) {

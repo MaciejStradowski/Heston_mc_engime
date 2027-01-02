@@ -24,7 +24,7 @@ TEST_CASE("QE-M: matches COS in the Andersen stress test", "[simulation]") {
     //Euler przy tym samym kroku i cenie wykonania 100 myli się o około 2, a tutaj błąd ma się zmieścić w błędzie statystycznym
 
     for (const double strike : { 100.0, 140.0 }) {
-        const heston::OptionSpec option({ .strike = strike, .maturity = 10.0 });
+        const heston::EuropeanOptionSpec option({ .strike = strike, .maturity = 10.0 });
         const auto result = heston::heston_mc_price<heston::QeStepper>(test::kAndersen, test::kNoRates, option, 40, 40'000, 11);
         CAPTURE(strike);
         test::require_price(result, heston::heston_cos_price(test::kAndersen, test::kNoRates, option));

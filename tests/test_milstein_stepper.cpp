@@ -51,7 +51,7 @@ TEST_CASE("Milstein: differs from Euler only by the correction", "[simulation]")
 }
 
 TEST_CASE("Milstein: smaller bias than Euler in the Andersen stress test", "[simulation]") {
-    const heston::OptionSpec option({ .strike = 100.0, .maturity = 10.0 });
+    const heston::EuropeanOptionSpec option({ .strike = 100.0, .maturity = 10.0 });
     const double expected = heston::heston_cos_price(test::kAndersen, test::kNoRates, option);
     const auto euler = heston::heston_mc_price<heston::EulerStepper>(test::kAndersen, test::kNoRates, option, 40, 20'000, 11);
     const auto milstein = heston::heston_mc_price<heston::MilsteinStepper>(test::kAndersen, test::kNoRates, option, 40, 20'000, 11);

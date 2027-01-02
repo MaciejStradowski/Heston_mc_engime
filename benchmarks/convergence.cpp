@@ -44,7 +44,7 @@ namespace {
     struct Regime {
         std::string name;
         heston::HestonParams model;
-        heston::OptionSpec option;
+        heston::EuropeanOptionSpec option;
         std::size_t min_steps;
         std::size_t num_paths;
         double control_weight;  //waga zmiennej kontrolnej, dobrana krótką próbną symulacją
@@ -161,7 +161,7 @@ int main() {
         {
             .name = "mild",
             .model = heston::HestonParams({ .kappa = 2.0, .v_bar = 0.04, .gamma = 0.3, .rho = -0.5, .v0 = 0.04 }),
-            .option = heston::OptionSpec({ .strike = 100.0, .maturity = 1.0 }),
+            .option = heston::EuropeanOptionSpec({ .strike = 100.0, .maturity = 1.0 }),
             .min_steps = 1,
             .num_paths = 32'000'000,
             .control_weight = 0.5
@@ -169,7 +169,7 @@ int main() {
         {
             .name = "stress",
             .model = heston::HestonParams({ .kappa = 0.5, .v_bar = 0.04, .gamma = 1.0, .rho = -0.9, .v0 = 0.04 }),
-            .option = heston::OptionSpec({ .strike = 100.0, .maturity = 10.0 }),
+            .option = heston::EuropeanOptionSpec({ .strike = 100.0, .maturity = 10.0 }),
             .min_steps = 10,
             .num_paths = 8'000'000,
             .control_weight = 0.3

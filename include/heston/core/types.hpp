@@ -140,32 +140,32 @@ namespace heston {
         [[nodiscard]] MarketParamsInput to_input() const noexcept { return data_; }
     };
 
-    //Struktura opcji, rozważane są opcje Europejskie jedynie
+    //Struktura opcji europejskiej, wypłata zależy tylko od ceny w chwili wygaśnięcia
 
-    struct OptionSpecInput {
+    struct EuropeanEuropeanOptionSpecInput {
         double strike{};    //cena wykonania
         double maturity{};  //czas do wygaśnięcia opcji w latach
         OptionType type{ OptionType::Call };
     };
 
-    class OptionSpec {
+    class EuropeanOptionSpec {
 
         //Sprawdzenie poprawności danych parametrów, implementuje w ten sposób by nigdzie na pewno nie dało się działać z niepoprawnymi danymi
 
     private:
-        OptionSpecInput data_;
+        EuropeanEuropeanOptionSpecInput data_;
 
         void validate() const {
             if (!std::isfinite(data_.strike) || data_.strike <= 0.0) {
-                throw std::invalid_argument("OptionSpec: strike must be finite and > 0");
+                throw std::invalid_argument("EuropeanOptionSpec: strike must be finite and > 0");
             }
             if (!std::isfinite(data_.maturity) || data_.maturity <= 0.0) {
-                throw std::invalid_argument("OptionSpec: maturity must be finite and > 0");
+                throw std::invalid_argument("EuropeanOptionSpec: maturity must be finite and > 0");
             }
         }
 
     public:
-        explicit OptionSpec(OptionSpecInput in) : data_(in) {
+        explicit EuropeanOptionSpec(EuropeanEuropeanOptionSpecInput in) : data_(in) {
             validate();
         }
 
@@ -174,7 +174,7 @@ namespace heston {
         [[nodiscard]] double strike() const noexcept { return data_.strike; }
         [[nodiscard]] double maturity() const noexcept { return data_.maturity; }
         [[nodiscard]] OptionType type() const noexcept { return data_.type; }
-        [[nodiscard]] OptionSpecInput to_input() const noexcept { return data_; }
+        [[nodiscard]] EuropeanEuropeanOptionSpecInput to_input() const noexcept { return data_; }
 
         //Wzory dla call i put różnią się tylko znakiem
 
@@ -184,6 +184,66 @@ namespace heston {
 
         [[nodiscard]] double payoff(double spot) const noexcept {
             return std::max(sign() * (spot - data_.strike), 0.0);
+        }
+
+    };
+
+    //Struktura opcji azjatyckiej, zamiast ceny końcowej bierze średnią cen z num_dates równo odległych dat, ostatnia z nich to termin wygaśnięcia
+
+    enum class AverageType {
+        Arithmetic,
+        Geometric
+    };
+
+    struct AsianOptionSpecInput {
+        double strike{};    //cena wykonania
+        double maturity{};  //czas do wygaśnięcia opcji w latach
+        OptionType type{ OptionType::Call };
+        std::size_t num_dates{};  //liczba dat, z których liczona jest średnia >= 1
+        AverageType average{ AverageType::Arithmetic };
+    };
+
+    class AsianOptionSpec {
+
+        //Sprawdzenie poprawności danych parametrów, implementuje w ten sposób by nigdzie na pewno nie dało się działać z niepoprawnymi danymi
+
+    private:
+        AsianOptionSpecInput data_;
+
+        void validate() const {
+            if (!std::isfinite(data_.strike) || data_.strike <= 0.0) {
+                throw std::invalid_argument("AsianOptionSpec: strike must be finite and > 0");
+            }
+            if (!std::isfinite(data_.maturity) || data_.maturity <= 0.0) {
+                throw std::invalid_argument("AsianOptionSpec: maturity must be finite and > 0");
+            }
+            if (data_.num_dates == 0) {
+                throw std::invalid_argument("AsianOptionSpec: num_dates must be > 0");
+            }
+        }
+
+    public:
+        explicit AsianOptionSpec(AsianOptionSpecInput in) : data_(in) {
+            validate();
+        }
+
+        //Dane przeszły kontrole to dajemy dostęp do odczytu
+
+        [[nodiscard]] double strike() const noexcept { return data_.strike; }
+        [[nodiscard]] double maturity() const noexcept { return data_.maturity; }
+        [[nodiscard]] OptionType type() const noexcept { return data_.type; }
+        [[nodiscard]] std::size_t num_dates() const noexcept { return data_.num_dates; }
+        [[nodiscard]] AverageType average() const noexcept { return data_.average; }
+        [[nodiscard]] AsianOptionSpecInput to_input() const noexcept { return data_; }
+
+        //Wzory dla call i put różnią się tylko znakiem
+
+        [[nodiscard]] double sign() const noexcept { return (data_.type == OptionType::Call) ? 1.0 : -1.0; }
+
+        //Wypłata opcji, gdy średnia cen z ustalonych dat wynosi average_spot. Kolejność w max jest ważna z tego samego powodu co w opcji europejskiej
+
+        [[nodiscard]] double payoff(double average_spot) const noexcept {
+            return std::max(sign() * (average_spot - data_.strike), 0.0);
         }
 
     };

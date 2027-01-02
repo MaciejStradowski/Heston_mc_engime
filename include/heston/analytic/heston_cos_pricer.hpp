@@ -30,7 +30,7 @@ namespace heston {
     [[nodiscard]] inline double heston_cos_price(
         const HestonParams& model,
         const MarketParams& market,
-        const OptionSpec& option,
+        const EuropeanOptionSpec& option,
         std::size_t num_terms = 4096,
         double range_width = 30.0
     ) {

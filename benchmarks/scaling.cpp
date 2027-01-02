@@ -32,7 +32,7 @@ namespace {
 
     const heston::HestonParams kModel({ .kappa = 2.0, .v_bar = 0.04, .gamma = 0.3, .rho = -0.5, .v0 = 0.04 });
     const heston::MarketParams kMarket({ .s0 = 100.0 });
-    const heston::OptionSpec kOption({ .strike = 100.0, .maturity = 1.0 });
+    const heston::EuropeanOptionSpec kOption({ .strike = 100.0, .maturity = 1.0 });
 
     //Inne programy mogą pomiar tylko wydłużyć, dlatego powtarzam go przez sekundę, co najmniej pięć razy, i biorę najszybszy. Cenę zapisuję do zmiennej volatile, żeby kompilator nie pominął obliczeń, których wyniku nikt nie czyta
 

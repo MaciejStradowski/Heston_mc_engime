@@ -37,7 +37,7 @@ TEST_CASE("Euler: matches Black-Scholes for constant variance", "[simulation]") 
     //Przy stałej wariancji schemat nie ma błędu dyskretyzacji, zostaje tylko błąd statystyczny
 
     const heston::HestonParams model({ .kappa = 2.0, .v_bar = 0.04, .gamma = 0.0, .rho = -0.5, .v0 = 0.04 });
-    const heston::OptionSpec option({ .strike = 105.0, .maturity = 1.0 });
+    const heston::EuropeanOptionSpec option({ .strike = 105.0, .maturity = 1.0 });
     const auto result = heston::heston_mc_price<heston::EulerStepper>(model, test::kWithRates, option, 4, 100'000, 2026);
     test::require_price(result, heston::black_scholes_price(test::kWithRates, option, 0.2));
 }
@@ -46,7 +46,7 @@ TEST_CASE("Euler: bias decreases with the time step", "[simulation]") {
 
     //Duży błąd w stress teście to cecha schematu, a nie błąd w kodzie, ale musi maleć razem z krokiem
 
-    const heston::OptionSpec option({ .strike = 100.0, .maturity = 10.0 });
+    const heston::EuropeanOptionSpec option({ .strike = 100.0, .maturity = 10.0 });
     const double expected = heston::heston_cos_price(test::kAndersen, test::kNoRates, option);
     const auto coarse = heston::heston_mc_price<heston::EulerStepper>(test::kAndersen, test::kNoRates, option, 10, 20'000, 11);
     const auto fine = heston::heston_mc_price<heston::EulerStepper>(test::kAndersen, test::kNoRates, option, 80, 20'000, 11);

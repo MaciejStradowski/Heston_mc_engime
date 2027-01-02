@@ -26,14 +26,14 @@ static_assert(!heston::HestonStepper<heston::RunningStats>);
 
 TEMPLATE_LIST_TEST_CASE("Every stepper: matches COS", "[simulation]", AllSteppers) {
     const heston::HestonParams positive_rho({ .kappa = 2.0, .v_bar = 0.04, .gamma = 0.3, .rho = 0.6, .v0 = 0.09 });
-    const heston::OptionSpec itm_call({ .strike = 80.0, .maturity = 1.0 });
-    const heston::OptionSpec otm_call({ .strike = 130.0, .maturity = 1.0 });
-    const heston::OptionSpec put({ .strike = 100.0, .maturity = 1.0, .type = heston::OptionType::Put });
+    const heston::EuropeanOptionSpec itm_call({ .strike = 80.0, .maturity = 1.0 });
+    const heston::EuropeanOptionSpec otm_call({ .strike = 130.0, .maturity = 1.0 });
+    const heston::EuropeanOptionSpec put({ .strike = 100.0, .maturity = 1.0, .type = heston::OptionType::Put });
 
     struct Case {
         heston::HestonParams model;
         heston::MarketParams market;
-        heston::OptionSpec option;
+        heston::EuropeanOptionSpec option;
     };
 
     //Skrajne ceny wykonania pokazują korelację ceny i wariancji, a rynek ze stopami sprawdza dryf i dyskontowanie
@@ -122,7 +122,7 @@ TEMPLATE_LIST_TEST_CASE("Every stepper: rejects invalid input", "[simulation]", 
 }
 
 TEMPLATE_LIST_TEST_CASE("AES and QE-M: small gamma", "[simulation]", GammaSteppers) {
-    const heston::OptionSpec option({ .strike = 100.0, .maturity = 1.0 });
+    const heston::EuropeanOptionSpec option({ .strike = 100.0, .maturity = 1.0 });
     auto input = test::kMild.to_input();
     input.v0 = 0.09;
 

@@ -69,7 +69,7 @@ namespace heston {
     [[nodiscard]] McResult heston_mc_price(
         const HestonParams& model,
         const MarketParams& market,
-        const OptionSpec& option,
+        const EuropeanOptionSpec& option,
         std::size_t num_steps,
         std::size_t num_paths,
         std::uint64_t seed,

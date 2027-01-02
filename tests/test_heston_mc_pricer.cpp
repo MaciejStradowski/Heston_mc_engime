@@ -75,7 +75,7 @@ TEST_CASE("RunningStats: merge", "[simulation]") {
 
 TEST_CASE("Monte Carlo: loop without randomness", "[simulation]") {
     constexpr double maturity = 0.5;
-    const heston::OptionSpec call({ .strike = 90.0, .maturity = maturity });
+    const heston::EuropeanOptionSpec call({ .strike = 90.0, .maturity = maturity });
 
     //Mniej niż jedna paczka, dokładnie jedna i dwie pełne z jedną ścieżką w trzeciej
 
@@ -92,7 +92,7 @@ TEST_CASE("Monte Carlo: loop without randomness", "[simulation]") {
 }
 
 TEST_CASE("Monte Carlo: the number of threads does not change the result", "[simulation]") {
-    const heston::OptionSpec option({ .strike = 100.0, .maturity = 1.0 });
+    const heston::EuropeanOptionSpec option({ .strike = 100.0, .maturity = 1.0 });
     const auto price = [&](std::size_t num_threads) {
         return heston::heston_mc_price<heston::QeStepper>(test::kMild, test::kNoRates, option, 4, 50'000, 1, num_threads);
         };
@@ -108,7 +108,7 @@ TEST_CASE("Monte Carlo: the number of threads does not change the result", "[sim
 }
 
 TEST_CASE("Monte Carlo: the same seed gives the same result", "[simulation]") {
-    const heston::OptionSpec option({ .strike = 100.0, .maturity = 1.0 });
+    const heston::EuropeanOptionSpec option({ .strike = 100.0, .maturity = 1.0 });
     const auto price = [&](std::uint64_t seed) {
         return heston::heston_mc_price<heston::EulerStepper>(test::kMild, test::kNoRates, option, 10, 1'000, seed);
         };
@@ -120,7 +120,7 @@ TEST_CASE("Monte Carlo: the same seed gives the same result", "[simulation]") {
 
 TEST_CASE("Monte Carlo: standard error describes the real error", "[simulation]") {
     const heston::HestonParams constant_variance({ .kappa = 0.0, .v_bar = 0.04, .gamma = 0.0, .rho = 0.0, .v0 = 0.04 });
-    const heston::OptionSpec option({ .strike = 100.0, .maturity = 1.0 });
+    const heston::EuropeanOptionSpec option({ .strike = 100.0, .maturity = 1.0 });
     const double expected = heston::black_scholes_price(test::kWithRates, option, 0.2);
 
     //Błąd podzielony przez błąd standardowy ma w przybliżeniu rozkład N(0, 1), więc średnia jego kwadratu to 1
@@ -135,7 +135,7 @@ TEST_CASE("Monte Carlo: standard error describes the real error", "[simulation]"
 }
 
 TEST_CASE("Monte Carlo: rejects invalid input", "[simulation]") {
-    const heston::OptionSpec option({ .strike = 100.0, .maturity = 1.0 });
+    const heston::EuropeanOptionSpec option({ .strike = 100.0, .maturity = 1.0 });
     REQUIRE_THROWS_AS(heston::heston_mc_price<heston::EulerStepper>(test::kMild, test::kNoRates, option, 0, 1'000, 1), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::heston_mc_price<heston::EulerStepper>(test::kMild, test::kNoRates, option, 10, 1, 1), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::heston_mc_price<heston::EulerStepper>(test::kMild, test::kNoRates, option, 10, 1'000, 1, 0), std::invalid_argument);
