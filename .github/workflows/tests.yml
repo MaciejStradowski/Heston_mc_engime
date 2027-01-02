@@ -1,0 +1,30 @@
+name: Tests
+
+on: push
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+
+    # Błąd na jednym kompilatorze nie przerywa pozostałych, żeby zobaczyć wszystkie wyniki naraz
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows MSVC, os: windows-latest, compiler: cl }
+          - { name: Linux GCC, os: ubuntu-latest, compiler: g++ }
+          - { name: Linux Clang, os: ubuntu-latest, compiler: clang++ }
+
+    env:
+      CXX: ${{ matrix.compiler }}
+
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
