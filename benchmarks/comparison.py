@@ -13,7 +13,7 @@ NUM_DATES, STEPS_PER_DATE, NUM_PATHS = 12, 4, 100_000
 # Tablice NumPy liczę w porcjach, bo mniejsze mieszczą się w pamięci podręcznej procesora
 
 CHUNK_PATHS = 4_000
-RNG = np.random.default_rng(2026)
+RNG = np.random.default_rng(17)
 
 # Stałe liczone raz, tak jak w konstruktorach w C++. Dla tych parametrów poprawka martyngałowa zawsze istnieje, więc pomijam przypadki bez niej
 
@@ -186,7 +186,7 @@ def print_rows(version, price_function, steps, repeats):
 
 
 if __name__ == "__main__":
-    random.seed(2026)
+    random.seed(17)
     print("| Version | Euler | Milstein | AES | QE-M |\n|---|---|---|---|---|")
     print_rows("Python loop", loop_price, [euler_step, milstein_step, aes_step, qe_step], 1)
     print_rows("NumPy", numpy_price, [euler_step_numpy, milstein_step_numpy, aes_step_numpy, qe_step_numpy], 10)
