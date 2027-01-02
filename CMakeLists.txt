@@ -51,6 +51,7 @@ if(BUILD_TESTING)
         tests/test_rng.cpp
         tests/test_distributions.cpp
         tests/test_black_scholes.cpp
+        tests/test_black_scholes_asian.cpp
         tests/test_heston_cf.cpp
         tests/test_heston_cos_pricer.cpp
         tests/test_heston_mc_pricer.cpp
