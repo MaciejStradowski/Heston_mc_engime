@@ -105,7 +105,6 @@ TEST_CASE("Monte Carlo: the number of threads does not change the result", "[sim
         REQUIRE(price(num_threads).std_error == single.std_error);
     }
 
-    REQUIRE_THROWS_AS(heston::heston_mc_price<heston::EulerStepper>(test::kMild, test::kNoRates, option, 10, 1'000, 1, 0), std::invalid_argument);
 }
 
 TEST_CASE("Monte Carlo: the same seed gives the same result", "[simulation]") {
@@ -139,4 +138,5 @@ TEST_CASE("Monte Carlo: rejects invalid input", "[simulation]") {
     const heston::OptionSpec option({ .strike = 100.0, .maturity = 1.0 });
     REQUIRE_THROWS_AS(heston::heston_mc_price<heston::EulerStepper>(test::kMild, test::kNoRates, option, 0, 1'000, 1), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::heston_mc_price<heston::EulerStepper>(test::kMild, test::kNoRates, option, 10, 1, 1), std::invalid_argument);
+    REQUIRE_THROWS_AS(heston::heston_mc_price<heston::EulerStepper>(test::kMild, test::kNoRates, option, 10, 1'000, 1, 0), std::invalid_argument);
 }
