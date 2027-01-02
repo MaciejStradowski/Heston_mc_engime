@@ -81,7 +81,7 @@ v_{t+\Delta t} \mid v_t \;\sim\; c\,\chi'^2_{\delta}\left(\frac{e^{-\kappa\Delta
 
 The integral $`I_t`$ is harder, because it depends on the whole path of the variance between the two dates, and this is where an approximation is needed. The four schemes differ in how much of the above they use.
 
-**Euler** uses none of it. It is the first idea that comes to mind: over a short step we treat the coefficients as constant and replace both equations by normal increments. A normal variable can be arbitrarily negative, so the variance can fall below zero. To keep the square root defined, $`v_t`$ is replaced in the formulas by $`v_t^+ = \max(v_t, 0)`$, which is called full truncation:
+**Euler** uses none of it. It is the first idea that comes to mind: over a short step we treat the coefficients as constant and replace both equations, the first one written for $`\ln S_t`$, by normal increments. A normal variable can be arbitrarily negative, so the variance can fall below zero. To keep the square root defined, $`v_t`$ is replaced in the formulas by $`v_t^+ = \max(v_t, 0)`$, which is called full truncation:
 
 ```math
 v_{t+\Delta t} = v_t + \kappa(\bar v - v_t^+)\Delta t + \gamma\sqrt{v_t^+\Delta t}\;Z_v.
