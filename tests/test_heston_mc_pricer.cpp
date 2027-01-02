@@ -10,6 +10,7 @@
 #include "heston/simulation/heston_mc_pricer.hpp"
 #include "test_helpers.hpp"
 #include "heston/simulation/qe_stepper.hpp"
+#include "heston/analytic/black_scholes_asian.hpp"
 
 using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
@@ -139,4 +140,64 @@ TEST_CASE("Monte Carlo: rejects invalid input", "[simulation]") {
     REQUIRE_THROWS_AS(heston::heston_mc_price<heston::EulerStepper>(test::kMild, test::kNoRates, option, 0, 1'000, 1), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::heston_mc_price<heston::EulerStepper>(test::kMild, test::kNoRates, option, 10, 1, 1), std::invalid_argument);
     REQUIRE_THROWS_AS(heston::heston_mc_price<heston::EulerStepper>(test::kMild, test::kNoRates, option, 10, 1'000, 1, 0), std::invalid_argument);
+}
+
+
+TEST_CASE("Asian Monte Carlo: loop without randomness", "[simulation]") {
+    const auto average_price = [](heston::AverageType average) {
+        const heston::AsianOptionSpec asian({ .strike = 90.0, .maturity = 0.5, .num_dates = 4, .average = average });
+        const auto result = heston::heston_mc_asian_price<FixedStepper>(test::kMild, test::kWithRates, asian, 3, 10, 1);
+        return result.price * std::exp(0.05 * 0.5) + 90.0;
+        };
+
+    //Cena w chwili t wynosi 100 * exp(t), a daty to 1/8, 2/8, 3/8 i 4/8. Średnia geometryczna to cena w średniej z tych dat, czyli w 5/16
+
+    FixedStepper::num_calls = 0;
+    REQUIRE_THAT(average_price(heston::AverageType::Arithmetic),
+        WithinRel(25.0 * (std::exp(0.125) + std::exp(0.25) + std::exp(0.375) + std::exp(0.5)), 1e-13));
+    REQUIRE(FixedStepper::num_calls == 4 * 3 * 10);
+    REQUIRE_THAT(average_price(heston::AverageType::Geometric), WithinRel(100.0 * std::exp(0.3125), 1e-13));
+}
+
+TEST_CASE("Asian Monte Carlo: one date gives the European price", "[simulation]") {
+    const heston::EuropeanOptionSpec european({ .strike = 100.0, .maturity = 1.0 });
+    const heston::AsianOptionSpec asian({ .strike = 100.0, .maturity = 1.0, .num_dates = 1 });
+    const auto expected = heston::heston_mc_price<heston::QeStepper>(test::kMild, test::kWithRates, european, 8, 5'000, 1);
+    const auto result = heston::heston_mc_asian_price<heston::QeStepper>(test::kMild, test::kWithRates, asian, 8, 5'000, 1);
+
+    //Te same liczby losowe i ta sama wypłata, więc wynik ma być identyczny co do bitu
+
+    REQUIRE(result.price == expected.price);
+    REQUIRE(result.std_error == expected.std_error);
+}
+
+TEST_CASE("Asian Monte Carlo: geometric average matches the exact price for constant variance", "[simulation]") {
+    const heston::HestonParams model({ .kappa = 2.0, .v_bar = 0.04, .gamma = 0.0, .rho = -0.5, .v0 = 0.04 });
+    for (const auto type : { heston::OptionType::Call, heston::OptionType::Put }) {
+        const heston::AsianOptionSpec asian({ .strike = 105.0, .maturity = 1.0, .type = type, .num_dates = 12, .average = heston::AverageType::Geometric });
+        const auto result = heston::heston_mc_asian_price<heston::EulerStepper>(model, test::kWithRates, asian, 2, 100'000, 2026);
+        test::require_price(result, heston::black_scholes_asian_price(test::kWithRates, asian, 0.2));
+    }
+}
+
+TEST_CASE("Asian Monte Carlo: arithmetic average has the exact mean", "[simulation]") {
+
+    //Przy cenie wykonania bliskiej zera wypłata to po prostu średnia, a jej wartość oczekiwana to średnia cen forward, także w modelu Hestona
+
+    constexpr double strike = 1e-6;
+    const heston::AsianOptionSpec asian({ .strike = strike, .maturity = 1.0, .num_dates = 12 });
+    double mean_forward = 0.0;
+    for (int i = 1; i <= 12; ++i) {
+        mean_forward += 100.0 * std::exp(0.03 * i / 12.0) / 12.0;
+    }
+
+    const auto result = heston::heston_mc_asian_price<heston::QeStepper>(test::kAndersen, test::kWithRates, asian, 2, 50'000, 2026);
+    test::require_price(result, std::exp(-0.05) * (mean_forward - strike));
+}
+
+TEST_CASE("Asian Monte Carlo: rejects invalid input", "[simulation]") {
+    const heston::AsianOptionSpec asian({ .strike = 100.0, .maturity = 1.0, .num_dates = 12 });
+    REQUIRE_THROWS_AS(heston::heston_mc_asian_price<heston::EulerStepper>(test::kMild, test::kNoRates, asian, 0, 1'000, 1), std::invalid_argument);
+    REQUIRE_THROWS_AS(heston::heston_mc_asian_price<heston::EulerStepper>(test::kMild, test::kNoRates, asian, 1, 1, 1), std::invalid_argument);
+    REQUIRE_THROWS_AS(heston::heston_mc_asian_price<heston::EulerStepper>(test::kMild, test::kNoRates, asian, 1, 1'000, 1, 0), std::invalid_argument);
 }
