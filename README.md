@@ -1,6 +1,6 @@
 # Heston Monte Carlo Engine
 
-[![Tests](https://github.com/MaciejStradowski/Heston_mc_engime/actions/workflows/tests.yml/badge.svg)](https://github.com/MaciejStradowski/Heston_mc_engime/actions/workflows/tests.yml)
+[![Tests](https://github.com/MaciejStradowski/Heston_mc_engine/actions/workflows/tests.yml/badge.svg)](https://github.com/MaciejStradowski/Heston_mc_engine/actions/workflows/tests.yml)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-blue)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
