@@ -26,8 +26,12 @@ namespace heston {
         void add(double x) noexcept {
             ++count_;
             const double delta = x - mean_;
-            mean_ += delta / static_cast<double>(count_);
-            sum_sq_dev_ += delta * (x - mean_);
+            const double mean_change = delta / static_cast<double>(count_);
+            mean_ += mean_change;
+
+            //To samo co delta * (x - mean_), ale w tej postaci zaokrąglenia nie dadzą ujemnej wariancji
+
+            sum_sq_dev_ += delta * mean_change * static_cast<double>(count_ - 1);
         }
 
         //Dołącza wyniki policzone osobno, na przykład na innym wątku. Średnia jest ważona liczbą wartości, a różnica obu średnich też powiększa wariancję
