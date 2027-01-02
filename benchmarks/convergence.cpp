@@ -65,7 +65,7 @@ namespace {
         double best = std::numeric_limits<double>::infinity();
         for (int repeat = 0; repeat < 5; ++repeat) {
             const auto begin = std::chrono::steady_clock::now();
-            const auto result = heston::heston_mc_price<Stepper>(regime.model, kMarket, regime.option, num_steps, num_paths, kSeed);
+            const auto result = heston::heston_mc_price<Stepper>(regime.model, kMarket, regime.option, num_steps, num_paths, kSeed, 1);
             const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - begin;
             best = std::min(best, elapsed.count() / static_cast<double>(result.num_paths));
         }

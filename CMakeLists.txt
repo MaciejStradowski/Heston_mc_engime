@@ -16,11 +16,13 @@ endif()
 
 # Podstawa biblioteki
 
+find_package(Threads REQUIRED)
+
 add_library(heston_core INTERFACE)
 target_include_directories(heston_core INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
-target_link_libraries(heston_core INTERFACE heston_warnings)
+target_link_libraries(heston_core INTERFACE heston_warnings Threads::Threads)
 
 # Launcher
 
@@ -57,6 +59,7 @@ if(BUILD_TESTING)
         tests/test_milstein_stepper.cpp
         tests/test_aes_stepper.cpp
         tests/test_qe_stepper.cpp
+        tests/test_parallel.cpp
     )
     target_link_libraries(heston_tests PRIVATE heston_core Catch2::Catch2WithMain)
 
@@ -87,14 +90,12 @@ if(HESTON_BUILD_BENCHMARKS)
         benchmark::benchmark_main
     )
 
-    find_package(Threads REQUIRED)
-
     add_executable(heston_convergence
         benchmarks/convergence.cpp
     )
 
     target_link_libraries(heston_convergence PRIVATE
         heston_core
-        Threads::Threads
     )
+
 endif()

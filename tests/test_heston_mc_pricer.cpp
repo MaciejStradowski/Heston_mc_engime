@@ -1,12 +1,15 @@
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "heston/analytic/black_scholes.hpp"
 #include "heston/simulation/euler_stepper.hpp"
 #include "heston/simulation/heston_mc_pricer.hpp"
 #include "test_helpers.hpp"
+#include "heston/simulation/qe_stepper.hpp"
 
 using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
@@ -21,7 +24,7 @@ namespace {
         double dt_;
 
     public:
-        static inline std::size_t num_calls = 0;
+        static inline std::atomic<std::size_t> num_calls{ 0 };
 
         FixedStepper(const heston::HestonParams&, const heston::MarketParams&, double dt) : dt_(dt) {}
 
@@ -50,18 +53,59 @@ TEST_CASE("RunningStats: mean and standard error", "[simulation]") {
     REQUIRE_THAT(stats.std_error(), WithinAbs(std::sqrt(5.0 / 12.0), 1e-15));
 }
 
+TEST_CASE("RunningStats: merge", "[simulation]") {
+    heston::RunningStats all;
+    heston::RunningStats merged;
+
+    //Części mają różne długości i różne średnie, dwie są puste. Po połączeniu mają dać to samo, co liczenie wszystkich wartości naraz
+
+    for (const int size : { 0, 1, 7, 0, 500 }) {
+        heston::RunningStats part;
+        for (int i = 0; i < size; ++i) {
+            const double x = size + 0.1 * i;
+            all.add(x);
+            part.add(x);
+        }
+        merged.merge(part);
+        REQUIRE(merged.count() == all.count());
+        REQUIRE_THAT(merged.mean(), WithinRel(all.mean(), 1e-13));
+        REQUIRE_THAT(merged.std_error(), WithinRel(all.std_error(), 1e-13));
+    }
+}
+
 TEST_CASE("Monte Carlo: loop without randomness", "[simulation]") {
     constexpr double maturity = 0.5;
     const heston::OptionSpec call({ .strike = 90.0, .maturity = maturity });
+
+    //Mniej niż jedna paczka, dokładnie jedna i dwie pełne z jedną ścieżką w trzeciej
+
+    const auto num_paths = GENERATE(std::size_t{ 10 }, heston::kPathsPerBatch, 2 * heston::kPathsPerBatch + 1);
     FixedStepper::num_calls = 0;
-    const auto result = heston::heston_mc_price<FixedStepper>(test::kMild, test::kWithRates, call, 8, 10, 1);
+    const auto result = heston::heston_mc_price<FixedStepper>(test::kMild, test::kWithRates, call, 8, num_paths, 1);
 
     //Po wszystkich krokach S(T) = S(0) * exp(T), zostaje wypłata i dyskontowanie
 
     REQUIRE_THAT(result.price, WithinRel(std::exp(-0.05 * maturity) * (100.0 * std::exp(maturity) - 90.0), 1e-13));
     REQUIRE_THAT(result.std_error, WithinAbs(0.0, 1e-12));
-    REQUIRE(result.num_paths == 10);
-    REQUIRE(FixedStepper::num_calls == 8 * 10);
+    REQUIRE(result.num_paths == num_paths);
+    REQUIRE(FixedStepper::num_calls == 8 * num_paths);
+}
+
+TEST_CASE("Monte Carlo: the number of threads does not change the result", "[simulation]") {
+    const heston::OptionSpec option({ .strike = 100.0, .maturity = 1.0 });
+    const auto price = [&](std::size_t num_threads) {
+        return heston::heston_mc_price<heston::QeStepper>(test::kMild, test::kNoRates, option, 4, 50'000, 1, num_threads);
+        };
+
+    //Porównuję bez tolerancji, wynik ma być identyczny co do bitu
+
+    const auto single = price(1);
+    for (const std::size_t num_threads : { 2, 3, 8 }) {
+        REQUIRE(price(num_threads).price == single.price);
+        REQUIRE(price(num_threads).std_error == single.std_error);
+    }
+
+    REQUIRE_THROWS_AS(heston::heston_mc_price<heston::EulerStepper>(test::kMild, test::kNoRates, option, 10, 1'000, 1, 0), std::invalid_argument);
 }
 
 TEST_CASE("Monte Carlo: the same seed gives the same result", "[simulation]") {
