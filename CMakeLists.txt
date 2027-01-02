@@ -98,4 +98,12 @@ if(HESTON_BUILD_BENCHMARKS)
         heston_core
     )
 
+    add_executable(heston_scaling
+        benchmarks/scaling.cpp
+    )
+
+    target_link_libraries(heston_scaling PRIVATE
+        heston_core
+    )
+
 endif()

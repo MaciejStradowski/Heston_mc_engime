@@ -59,8 +59,8 @@ namespace heston {
         }
     };
 
-    //Przy mniejszych paczkach za dużo czasu zajmuje przygotowanie strumieni losowych, a przy większych wątki czekają na końcu na ostatnią paczkę, 1024 wyszło najlepiej z pomiarów, gdzie badane zostały tylko kolejne potęgi 2. Rozmiar jest stały, bo od niego zależy, które liczby losowe trafią do której ścieżki
-
+    //Przy małych paczkach za dużo czasu zajmuje przygotowanie strumieni losowych, a przy dużych część wątków nie ma co liczyć. 1024 leży pomiędzy, tam gdzie czas prawie nie zależy od rozmiaru, co pokazuje docs/scaling.svg. Rozmiar jest stały, bo od niego zależy, które liczby losowe trafią do której ścieżki
+    
     inline constexpr std::size_t kPathsPerBatch = 1024;
 
     //Cena opcji europejskiej metodą Monte Carlo. Schemat dyskretyzacji jest parametrem szablonu, więc ta sama pętla posłuży też dla kolejnych schematów

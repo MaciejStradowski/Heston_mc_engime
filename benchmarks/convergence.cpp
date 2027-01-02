@@ -20,6 +20,7 @@
 #include "heston/simulation/euler_stepper.hpp"
 #include "heston/simulation/heston_mc_pricer.hpp"
 #include "heston/simulation/milstein_stepper.hpp"
+#include "heston/simulation/parallel.hpp"
 #include "heston/simulation/qe_stepper.hpp"
 #include "heston/simulation/stepper.hpp"
 
@@ -29,9 +30,9 @@ namespace {
 
     constexpr std::uint64_t kSeed = 2026;
 
-    //Liczba strumieni losowych jest stała, dzięki temu błędy wychodzą takie same niezależnie od liczby wątków komputera
+    //Liczba paczek jest stała, dzięki temu błędy wychodzą takie same niezależnie od liczby wątków komputera
 
-    constexpr std::size_t kNumStreams = 64;
+    constexpr std::size_t kNumBatches = 64;
 
     //Liczba kroków jest podwajana 6 razy, począwszy od min_steps. Dokładności też jest 7, bo docs/convergence.tex czyta po 7 wierszy na schemat
 
@@ -72,78 +73,47 @@ namespace {
         return best;
     }
 
-    //Błąd schematu dla jednej liczby kroków, ścieżki są podzielone na strumienie, które wątki biorą po kolei
+    //Błąd schematu dla jednej liczby kroków
 
     template <heston::HestonStepper Stepper>
     Measurement measure(const Regime& regime, std::size_t num_steps, double cos_price) {
         const Stepper stepper(regime.model, kMarket, regime.option.maturity() / static_cast<double>(num_steps));
         const heston::PathState start{ .log_s = std::log(kMarket.s0()), .v = regime.model.v0() };
-        const std::size_t paths_per_stream = regime.num_paths / kNumStreams;
 
-        std::vector<heston::Xoshiro256pp> streams{ heston::Xoshiro256pp(kSeed) };
-        while (streams.size() < kNumStreams) {
-            streams.push_back(streams.back().jumped());
-        }
+        struct BatchStats {
+            heston::RunningStats payoff;
+            heston::RunningStats controlled;
+        };
 
-        std::array<heston::RunningStats, kNumStreams> payoffs;
-        std::array<heston::RunningStats, kNumStreams> controlled_payoffs;
-        std::atomic<std::size_t> next_stream{ 0 };
-
-        const auto worker = [&] {
-            for (std::size_t i = next_stream++; i < kNumStreams; i = next_stream++) {
-                heston::Xoshiro256pp rng = streams[i];
-                heston::RunningStats payoff_stats;
-                heston::RunningStats controlled_stats;
-
-                for (std::size_t path = 0; path < paths_per_stream; ++path) {
-                    heston::PathState state = start;
-                    for (std::size_t k = 0; k < num_steps; ++k) {
-                        stepper.step(state, rng);
-                    }
-                    const double spot = std::exp(state.log_s);
-                    const double payoff = regime.option.payoff(spot);
-                    payoff_stats.add(payoff);
-
-                    //Zmienna kontrolna, bez stóp procentowych każdy schemat ma dokładnie E[S(T)] = S(0), więc odejmuję składnik o średniej zero. Wynik się nie zmienia, a szum maleje, bo wypłata i S(T) są skorelowane
-
-                    controlled_stats.add(payoff - regime.control_weight * (spot - kMarket.s0()));
+        const auto run_batch = [&](std::size_t, heston::Xoshiro256pp rng) {
+            BatchStats stats;
+            for (std::size_t path = 0; path < regime.num_paths / kNumBatches; ++path) {
+                heston::PathState state = start;
+                for (std::size_t k = 0; k < num_steps; ++k) {
+                    stepper.step(state, rng);
                 }
-                payoffs[i] = payoff_stats;
-                controlled_payoffs[i] = controlled_stats;
+                const double spot = std::exp(state.log_s);
+                const double payoff = regime.option.payoff(spot);
+                stats.payoff.add(payoff);
+
+                //Zmienna kontrolna, bez stóp procentowych każdy schemat ma dokładnie E[S(T)] = S(0), więc odejmuję składnik o średniej zero. Wynik się nie zmienia, a szum maleje, bo wypłata i S(T) są skorelowane
+
+                stats.controlled.add(payoff - regime.control_weight * (spot - kMarket.s0()));
             }
+            return stats;
             };
 
-        {
-            std::vector<std::jthread> threads;
-
-            //Jeden wątek zostawiam wolny, żeby komputer nie zamulał podczas liczenia
-
-            const unsigned num_threads = std::max(2u, std::thread::hardware_concurrency()) - 1;
-            {
-                std::vector<std::jthread> threads;
-                for (unsigned t = 0; t < num_threads; ++t) {
-                    threads.emplace_back(worker);
-                }
-            }
-        }
-
-        //Strumienie są niezależne i równej długości, więc wynik to średnia ze średnich, a kwadraty błędów standardowych się dodają
-
-        constexpr double n = static_cast<double>(kNumStreams);
-        double mean = 0.0;
-        double squared_error = 0.0;
-        double payoff_squared_error = 0.0;
-        for (std::size_t i = 0; i < kNumStreams; ++i) {
-            mean += controlled_payoffs[i].mean() / n;
-            squared_error += controlled_payoffs[i].std_error() * controlled_payoffs[i].std_error() / (n * n);
-            payoff_squared_error += payoffs[i].std_error() * payoffs[i].std_error() / (n * n);
+        BatchStats total;
+        for (const BatchStats& stats : heston::run_batches(kNumBatches, heston::default_num_threads(), kSeed, run_batch)) {
+            total.payoff.merge(stats.payoff);
+            total.controlled.merge(stats.controlled);
         }
 
         return {
             .num_steps = num_steps,
-            .bias = mean - cos_price,
-            .std_error = std::sqrt(squared_error),
-            .payoff_std_dev = std::sqrt(payoff_squared_error * static_cast<double>(paths_per_stream) * n),
+            .bias = total.controlled.mean() - cos_price,
+            .std_error = total.controlled.std_error(),
+            .payoff_std_dev = total.payoff.std_error() * std::sqrt(static_cast<double>(total.payoff.count())),
             .path_seconds = measure_path_seconds<Stepper>(regime, num_steps)
         };
     }

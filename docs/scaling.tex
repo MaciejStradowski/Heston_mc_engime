@@ -1,0 +1,76 @@
+% Wykres przyspieszenia na wielu wątkach, rysowany z plików CSV zapisanych przez scaling
+
+\documentclass[tikz,border=8pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[sfdefault,lining]{FiraSans}
+\usepackage{pgfplots,pgfplotstable}
+\usepgfplotslibrary{groupplots}
+\pgfplotsset{compat=1.18}
+
+% Bez białego tła napisy byłyby niewidoczne w ciemnym motywie GitHuba
+
+\pagecolor{white}
+
+% Kolory schematów są takie same jak w convergence.tex
+
+\definecolor{euler}{HTML}{0072B2}
+\definecolor{milstein}{HTML}{D55E00}
+\definecolor{aes}{HTML}{009E73}
+\definecolor{qem}{HTML}{CC79A7}
+
+\pgfplotstableread[col sep=comma]{scaling_threads.csv}\threadstable
+\pgfplotstableread[col sep=comma]{scaling_batches.csv}\batchestable
+
+% Liczba wątków na drugim panelu zależy od komputera. Wiersz o numerze 5 to 1024 ścieżki, czyli kPathsPerBatch
+
+\pgfplotstablegetelem{0}{num_threads}\of\batchestable
+\edef\numthreads{\pgfplotsretval}
+\pgfplotstablegetelem{5}{speedup}\of\batchestable
+\edef\chosenspeedup{\pgfplotsretval}
+
+\tikzset{
+    guide/.style={black!55, dashed, line width=0.8pt},
+    note/.style={font=\scriptsize, black!60, align=center}
+}
+\pgfplotsset{
+    every axis/.append style={
+        width=8.8cm, height=7.4cm, ymin=0, ymax=\numthreads+1.8,
+        title style={font=\bfseries},
+        label style={font=\small},
+        tick label style={font=\small, /pgf/number format/assume math mode=true},
+        axis line style={black!40}, tick style={black!40}, tick align=outside, tick pos=left,
+        grid=major, major grid style={black!10},
+        clip mode=individual,
+        legend style={draw=none, fill=none, font=\small}, legend cell align=left
+    },
+    scheme/.style 2 args={#1, line width=1.1pt, mark=#2, mark options={fill=#1}}
+}
+
+\begin{document}
+
+\begin{tikzpicture}
+    \begin{groupplot}[group style={group size=2 by 1, horizontal sep=1.8cm}]
+
+        % 1. Liczba wątków
+
+        \nextgroupplot[title={Speedup by number of threads}, xlabel={Threads}, ylabel={Speedup over one thread}, xtick=data, legend pos=north west]
+        \addplot[guide] table[x=num_threads, y=num_threads] {\threadstable};
+        \addplot[scheme={euler}{*}, mark size=2.1pt] table[x=num_threads, y=Euler] {\threadstable};
+        \addplot[scheme={milstein}{square*}, mark size=1.9pt] table[x=num_threads, y=Milstein] {\threadstable};
+        \addplot[scheme={aes}{triangle*}, mark size=2.7pt] table[x=num_threads, y=AES] {\threadstable};
+        \addplot[scheme={qem}{diamond*}, mark size=2.8pt] table[x=num_threads, y=QE-M] {\threadstable};
+        \legend{Ideal, Euler, Milstein, AES, QE-M}
+
+        % 2. Rozmiar paczki, podpisy na dole mówią, skąd biorą się straty
+
+        \nextgroupplot[title={QE-M on \numthreads{} threads by batch size}, xlabel={Paths per batch}, xmode=log, xminorticks=false, xtick={1,4,16,64,256,1024,4096,16384,65536}, xticklabels={1,4,16,64,256,1024,4096,16384,65536}, x tick label style={font=\scriptsize}]
+        \addplot[guide] table[x=paths_per_batch, y=num_threads] {\batchestable} node[pos=0.5, above, note] {Ideal};
+        \addplot[scheme={qem}{diamond*}, mark size=2.8pt] table[x=paths_per_batch, y=speedup] {\batchestable};
+        \node[note] at (rel axis cs:0.33,0.14) {Small batches:\\random streams take\\time to prepare};
+        \node[note] at (rel axis cs:0.74,0.14) {Large batches:\\some threads\\have no work};
+        \draw[black!60, ->] (axis cs:1024,\chosenspeedup-1.6) node[below, note] {Used in the code} -- (axis cs:1024,\chosenspeedup-0.35);
+    \end{groupplot}
+\end{tikzpicture}
+
+\end{document}
