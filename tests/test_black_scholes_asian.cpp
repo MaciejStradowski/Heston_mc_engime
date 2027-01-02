@@ -14,7 +14,7 @@ TEST_CASE("Black-Scholes Asian: one date gives the Black-Scholes price", "[analy
     for (const auto type : { heston::OptionType::Call, heston::OptionType::Put }) {
         const heston::EuropeanOptionSpec european({ .strike = 105.0, .maturity = 2.0, .type = type });
         const heston::AsianOptionSpec asian({ .strike = 105.0, .maturity = 2.0, .type = type, .num_dates = 1, .average = heston::AverageType::Geometric });
-        REQUIRE_THAT(heston::geometric_asian_price(test::kWithRates, asian, 0.3),
+        REQUIRE_THAT(heston::black_scholes_asian_price(test::kWithRates, asian, 0.3),
             WithinAbs(heston::black_scholes_price(test::kWithRates, european, 0.3), 1e-12));
     }
 }
@@ -46,7 +46,7 @@ TEST_CASE("Black-Scholes Asian: matches moments summed over the dates", "[analyt
 
         const heston::AsianOptionSpec asian({ .strike = strike, .maturity = maturity, .num_dates = num_dates, .average = heston::AverageType::Geometric });
         CAPTURE(num_dates);
-        REQUIRE_THAT(heston::geometric_asian_price(test::kWithRates, asian, volatility), WithinAbs(expected, 1e-10));
+        REQUIRE_THAT(heston::black_scholes_asian_price(test::kWithRates, asian, volatility), WithinAbs(expected, 1e-10));
     }
 }
 
@@ -55,7 +55,7 @@ TEST_CASE("Black-Scholes Asian: rejects invalid input", "[analytic]") {
     const heston::AsianOptionSpec arithmetic({ .strike = 100.0, .maturity = 1.0, .num_dates = 12 });
     for (const double bad : { -0.1, test::kNaN, test::kInf }) {
         CAPTURE(bad);
-        REQUIRE_THROWS_AS(heston::geometric_asian_price(test::kNoRates, geometric, bad), std::invalid_argument);
+        REQUIRE_THROWS_AS(heston::black_scholes_asian_price(test::kNoRates, geometric, bad), std::invalid_argument);
     }
-    REQUIRE_THROWS_AS(heston::geometric_asian_price(test::kNoRates, arithmetic, 0.2), std::invalid_argument);
+    REQUIRE_THROWS_AS(heston::black_scholes_asian_price(test::kNoRates, arithmetic, 0.2), std::invalid_argument);
 }
