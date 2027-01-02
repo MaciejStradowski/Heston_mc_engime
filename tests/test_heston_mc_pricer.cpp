@@ -182,7 +182,7 @@ TEST_CASE("Asian Monte Carlo: geometric average matches the exact price for cons
 
 TEST_CASE("Asian Monte Carlo: arithmetic average has the exact mean", "[simulation]") {
 
-    //Przy cenie wykonania bliskiej zera wypłata to po prostu średnia, a jej wartość oczekiwana to średnia cen forward, także w modelu Hestona
+    //Przy cenie wykonania bliskiej zera wypłata to po prostu średnia, a jej wartość oczekiwana to średnia cen forward, także w modelu Hestonawinget install Python.Python.3.13
 
     constexpr double strike = 1e-6;
     const heston::AsianOptionSpec asian({ .strike = strike, .maturity = 1.0, .num_dates = 12 });
